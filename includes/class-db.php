@@ -1,6 +1,6 @@
 <?php
 /**
- * Custom tables for strings and translations.
+ * Custom tables for strings, translations, queue and cached pages.
  *
  * @package Lingora
  */
@@ -10,8 +10,19 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 class Lingora_Db {
-	public const DB_VERSION = '0.0.2';
+	public const DB_VERSION = '0.0.3';
 	public const QUEUE_LEASE = 900;
+
+	/**
+	 * 请求内查询缓存：同一页面里 slug、gettext、正文会反复查同一批 hash。
+	 * 任何写入都会清空，保证同一请求里先写后读也能看到最新状态。
+	 *
+	 * @var array<string, object|null>
+	 */
+	private array $memo = array();
+
+	/** @var array<string, list<object>> */
+	private array $reverse = array();
 
 	public static function strings_table(): string {
 		global $wpdb;
@@ -28,6 +39,11 @@ class Lingora_Db {
 		return $wpdb->prefix . 'lingora_queue';
 	}
 
+	public static function pages_table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'lingora_pages';
+	}
+
 	public static function install(): void {
 		if ( self::DB_VERSION === get_option( 'lingora_db_version' ) ) {
 			return;
@@ -39,6 +55,7 @@ class Lingora_Db {
 		$strings  = self::strings_table();
 		$trans    = self::translations_table();
 		$queue    = self::queue_table();
+		$pages    = self::pages_table();
 
 		dbDelta(
 			"CREATE TABLE {$strings} (
@@ -91,6 +108,22 @@ class Lingora_Db {
 			) {$charset};\n"
 		);
 
+		// 译文页面缓存：同一 URL / 语言 / 设备只占一行，新版本令牌写入时原地覆盖。
+		dbDelta(
+			"CREATE TABLE {$pages} (
+				id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+				cache_key char(32) NOT NULL,
+				language varchar(12) NOT NULL,
+				version varchar(36) NOT NULL DEFAULT '',
+				html longtext NOT NULL,
+				created_at datetime NOT NULL,
+				expires_at datetime NOT NULL,
+				PRIMARY KEY  (id),
+				UNIQUE KEY cache_key (cache_key),
+				KEY expires_at (expires_at)
+			) {$charset};\n"
+		);
+
 		// Backfill legacy queue provenance without touching translations or retry counts.
 		$wpdb->query( "UPDATE {$queue} SET context = (SELECT context FROM {$strings} WHERE id = {$queue}.string_id), source = (SELECT source FROM {$strings} WHERE id = {$queue}.string_id) WHERE EXISTS (SELECT id FROM {$strings} WHERE id = {$queue}.string_id)" );
 		if ( '' !== $wpdb->last_error ) {
@@ -134,10 +167,12 @@ class Lingora_Db {
 		$existing = $this->get_string_by_hash( $hash, $context );
 		if ( $existing ) {
 			if ( '' !== $source && Lingora_Translator::source_is_public( $source ) && ! Lingora_Translator::source_is_public( $existing->source ) ) {
+				$this->forget();
 				$wpdb->update( self::strings_table(), array( 'source' => $source ), array( 'id' => $existing->id ), array( '%s' ), array( '%d' ) );
 			}
 			return (int) $existing->id;
 		}
+		$this->forget();
 		$table = self::strings_table();
 		$result = $wpdb->query(
 			$wpdb->prepare(
@@ -153,8 +188,56 @@ class Lingora_Db {
 	}
 
 	/**
+	 * 批量写入原文并返回 hash => ID，首次访问的新文案由数百次往返降为每 50 条一次。
+	 * 与 upsert_string 一致：旧条目来源已撤回而新来源公开时，改挂到新来源。
+	 *
+	 * @param list<string> $originals
+	 * @return array<string, int>
+	 */
+	public function upsert_strings( array $originals, string $context = 'html', string $source = '' ): array {
+		$texts = array();
+		foreach ( $originals as $original ) {
+			$texts[ $this->hash( $original ) ] = $original;
+		}
+		if ( ! $texts ) {
+			return array();
+		}
+		global $wpdb;
+		$this->forget();
+		$table  = self::strings_table();
+		$source = Lingora_Text::substring( $source, 0, 191 );
+		$now    = gmdate( 'Y-m-d H:i:s' );
+		foreach ( array_chunk( $texts, 50, true ) as $chunk ) {
+			$values = array();
+			foreach ( $chunk as $hash => $original ) {
+				$values[] = $wpdb->prepare( '(%s, %s, %s, %s, %s)', $hash, $original, $context, $source, $now );
+			}
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared -- Every value tuple is prepared above; the table name comes from the static prefix helper.
+			if ( false === $wpdb->query( "INSERT IGNORE INTO {$table} (hash, original, context, source, created_at) VALUES " . implode( ',', $values ) ) ) {
+				throw new RuntimeException( __( '原文保存失败，请检查数据库后重试。', 'lingora' ) );
+			}
+		}
+		$public = '' !== $source && Lingora_Translator::source_is_public( $source );
+		$ids    = array();
+		foreach ( array_chunk( array_keys( $texts ), 500 ) as $chunk ) {
+			$placeholders = implode( ',', array_fill( 0, count( $chunk ), '%s' ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The IN clause contains generated %s placeholders only.
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id, hash, source FROM %i WHERE context = %s AND hash IN ({$placeholders})", array_merge( array( $table, $context ), $chunk ) ) );
+			foreach ( $rows ?: array() as $row ) {
+				if ( $public && $row->source !== $source && ! Lingora_Translator::source_is_public( (string) $row->source ) ) {
+					$wpdb->update( $table, array( 'source' => $source ), array( 'id' => (int) $row->id ), array( '%s' ), array( '%d' ) );
+				}
+				$ids[ (string) $row->hash ] = (int) $row->id;
+			}
+		}
+		return $ids;
+	}
+
+	/**
+	 * 返回公开来源的原文、目标语言译文及其队列状态。结果按请求缓存。
+	 *
 	 * @param list<string> $hashes
-	 * @return array<string, array{id:int, original:string, translated:?string, status:?string}>
+	 * @return array<string, array{id:int, original:string, translated:?string, status:?string, queue_status:?string, queue_manual:bool}>
 	 */
 	public function map_for_language( array $hashes, string $language, string $context = 'html' ): array {
 		if ( ! $hashes ) {
@@ -162,27 +245,86 @@ class Lingora_Db {
 		}
 
 		global $wpdb;
-		$strings_table = self::strings_table();
-		$trans_table   = self::translations_table();
-		$placeholders = implode( ',', array_fill( 0, count( $hashes ), '%s' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The IN clause contains generated %s placeholders only.
-		$rows = $wpdb->get_results( $wpdb->prepare(
-			"SELECT s.hash, s.id, s.original, s.source, t.translated, t.status
-			FROM %i s LEFT JOIN %i t ON t.string_id = s.id AND t.language = %s
-			WHERE s.context = %s AND s.hash IN ({$placeholders})",
-			array_merge( array( $strings_table, $trans_table, $language, $context ), $hashes )
-		) );
-		$map  = array();
-		foreach ( $rows as $row ) {
-			if ( ! Lingora_Translator::source_is_public( $row->source ) ) { continue; }
-			$map[ $row->hash ] = array(
-				'id'         => (int) $row->id,
-				'original'   => (string) $row->original,
-				'translated' => null === $row->translated ? null : (string) $row->translated,
-				'status'     => $row->status,
+		$prefix = $context . '|' . $language . '|';
+		$lookup = array();
+		foreach ( $hashes as $hash ) {
+			if ( ! array_key_exists( $prefix . $hash, $this->memo ) ) {
+				$lookup[ $hash ] = true;
+			}
+		}
+		foreach ( array_chunk( array_keys( $lookup ), 500 ) as $chunk ) {
+			$placeholders = implode( ',', array_fill( 0, count( $chunk ), '%s' ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The IN clause contains generated %s placeholders only.
+			$rows = $wpdb->get_results( $wpdb->prepare(
+				"SELECT s.hash, s.id, s.original, s.source, t.translated, t.status, q.status AS queue_status, q.manual AS queue_manual
+				FROM %i s LEFT JOIN %i t ON t.string_id = s.id AND t.language = %s
+				LEFT JOIN %i q ON q.string_id = s.id AND q.language = %s
+				WHERE s.context = %s AND s.hash IN ({$placeholders})",
+				array_merge( array( self::strings_table(), self::translations_table(), $language, self::queue_table(), $language, $context ), $chunk )
+			) );
+			foreach ( $chunk as $hash ) {
+				$this->memo[ $prefix . $hash ] = null;
+			}
+			foreach ( $rows ?: array() as $row ) {
+				$this->memo[ $prefix . $row->hash ] = $row;
+			}
+		}
+		$map = array();
+		foreach ( $hashes as $hash ) {
+			$row = $this->memo[ $prefix . $hash ] ?? null;
+			// 可见性在读取时判断：同一请求里文章被设为私密后，旧缓存不能继续放行。
+			if ( ! $row || ! Lingora_Translator::source_is_public( (string) $row->source ) ) {
+				continue;
+			}
+			$map[ $hash ] = array(
+				'id'           => (int) $row->id,
+				'original'     => (string) $row->original,
+				'translated'   => null === $row->translated ? null : (string) $row->translated,
+				'status'       => $row->status,
+				'queue_status' => null === $row->queue_status ? null : (string) $row->queue_status,
+				'queue_manual' => ! empty( $row->queue_manual ),
 			);
 		}
 		return $map;
+	}
+
+	/**
+	 * gettext 预加载：一次读出当前语言下来源为 gettext 的全部条目及其译文、队列状态，
+	 * 主题文案不再逐条查库。gettext 来源始终公开，无需逐行判断可见性。
+	 *
+	 * @return array<string, array{translated:?string, queue_status:?string, queue_manual:bool}>
+	 */
+	public function gettext_map( string $language, int $limit = 5000 ): array {
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare(
+			"SELECT s.hash, t.translated, q.status AS queue_status, q.manual AS queue_manual
+			FROM %i s LEFT JOIN %i t ON t.string_id = s.id AND t.language = %s
+			LEFT JOIN %i q ON q.string_id = s.id AND q.language = %s
+			WHERE s.context = %s AND s.source LIKE %s LIMIT %d",
+			self::strings_table(),
+			self::translations_table(),
+			$language,
+			self::queue_table(),
+			$language,
+			'html',
+			$wpdb->esc_like( 'gettext:' ) . '%',
+			max( 1, $limit )
+		) );
+		$map = array();
+		foreach ( $rows ?: array() as $row ) {
+			$map[ (string) $row->hash ] = array(
+				'translated'   => null === $row->translated ? null : (string) $row->translated,
+				'queue_status' => null === $row->queue_status ? null : (string) $row->queue_status,
+				'queue_manual' => ! empty( $row->queue_manual ),
+			);
+		}
+		return $map;
+	}
+
+	/** 写入后丢弃请求内缓存。 */
+	private function forget(): void {
+		$this->memo    = array();
+		$this->reverse = array();
 	}
 
 	/** Automatic writes check human ownership in the SQL statement, including in-flight AI races. */
@@ -197,6 +339,7 @@ class Lingora_Db {
 
 	private function write_translation( int $string_id, string $language, string $translated, string $status, int $queue_id = 0, string $token = '' ): bool {
 		global $wpdb;
+		$this->forget();
 		$table = self::translations_table();
 		$strings = self::strings_table();
 		$status = 'human' === $status ? 'human' : 'auto';
@@ -230,11 +373,16 @@ class Lingora_Db {
 				throw new RuntimeException( __( '译文已保存，但待译任务清理失败，请重试。', 'lingora' ) );
 			}
 		}
+		if ( $persisted ) {
+			// 译文跨页面共享（页眉、页脚、菜单），任何一条变化都让全部页面缓存失效。
+			Lingora_Page_Cache::invalidate();
+		}
 		return (bool) $persisted;
 	}
 
 	public function queue( int $string_id, string $language, string $context = 'html', string $source = '', bool $manual = false ): bool {
 		global $wpdb;
+		$this->forget();
 		$table = self::queue_table();
 		$strings = self::strings_table();
 		$trans = self::translations_table();
@@ -273,8 +421,42 @@ class Lingora_Db {
 		return $this->queue( $string_id, $language, $context, $source, true );
 	}
 
+	/**
+	 * 一次性把缺失译文的原文加入自动队列；已在队列或已有译文的条目由 SQL 跳过。
+	 *
+	 * @param list<int> $string_ids
+	 */
+	public function queue_many( array $string_ids, string $language ): int {
+		$ids = array_values( array_unique( array_filter( array_map( 'intval', $string_ids ) ) ) );
+		if ( ! $ids ) {
+			return 0;
+		}
+		global $wpdb;
+		$this->forget();
+		$table   = self::queue_table();
+		$strings = self::strings_table();
+		$trans   = self::translations_table();
+		$queued  = 0;
+		foreach ( array_chunk( $ids, 200 ) as $chunk ) {
+			$ids_sql = implode( ',', $chunk );
+			$result  = $wpdb->query( $wpdb->prepare(
+				"INSERT IGNORE INTO {$table} (string_id, language, context, source, manual, attempts, status, created_at)
+				SELECT s.id, %s, s.context, s.source, 0, 0, 'pending', %s FROM {$strings} s
+				LEFT JOIN {$trans} t ON t.string_id = s.id AND t.language = %s
+				WHERE s.id IN ({$ids_sql}) AND (t.id IS NULL OR (t.translated = '' AND t.status <> 'human'))",
+				$language, gmdate( 'Y-m-d H:i:s' ), $language
+			) );
+			if ( false === $result ) {
+				throw new RuntimeException( __( '待译任务保存失败，请检查数据库后重试。', 'lingora' ) );
+			}
+			$queued += (int) $result;
+		}
+		return $queued;
+	}
+
 	public function request_manual( string $language ): int {
 		global $wpdb;
+		$this->forget();
 		$table = self::queue_table();
 		$result = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET manual = 1, attempts = CASE WHEN status = 'failed' THEN 0 ELSE attempts END, available_at = CASE WHEN status = 'failed' THEN NULL ELSE available_at END, last_error = CASE WHEN status = 'failed' THEN NULL ELSE last_error END, status = 'pending' WHERE language = %s AND (status = 'failed' OR (status = 'pending' AND manual = 0))", $language ) );
 		if ( false === $result ) {
@@ -286,6 +468,7 @@ class Lingora_Db {
 	/** Claim one homogeneous batch. The conditional UPDATE is the concurrency boundary. */
 	public function claim_queue( int $limit = 12, bool $include_automatic = true ): array {
 		global $wpdb;
+		$this->forget();
 		$table = self::queue_table();
 		$now = gmdate( 'Y-m-d H:i:s' );
 		$expired = gmdate( 'Y-m-d H:i:s', time() - self::QUEUE_LEASE );
@@ -321,12 +504,32 @@ class Lingora_Db {
 			return false;
 		}
 		$saved = null === $translated || $this->write_translation( (int) $row->string_id, $row->language, $translated, 'auto', $id, $token );
+		$this->forget();
 		$removed = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE id = %d AND claim_token = %s AND status = 'claimed' AND claimed_at > %s", $id, $token, gmdate( 'Y-m-d H:i:s', time() - self::QUEUE_LEASE ) ) );
 		return $saved && $removed > 0;
 	}
 
+	/**
+	 * 交还时间预算内来不及处理的领取，并退回领取时计入的尝试次数，
+	 * 避免这些任务白等 15 分钟租约到期、又平白消耗一次重试机会。
+	 *
+	 * @param list<int> $ids
+	 */
+	public function release_queue( array $ids, string $token ): void {
+		$ids = array_values( array_filter( array_map( 'intval', $ids ) ) );
+		if ( ! $ids || '' === $token ) {
+			return;
+		}
+		global $wpdb;
+		$this->forget();
+		$table   = self::queue_table();
+		$ids_sql = implode( ',', $ids );
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'pending', claim_token = '', claimed_at = NULL, attempts = CASE WHEN attempts > 0 THEN attempts - 1 ELSE 0 END WHERE id IN ({$ids_sql}) AND claim_token = %s AND status = 'claimed'", $token ) );
+	}
+
 	public function fail_queue( int $id, string $token, string $error ): bool {
 		global $wpdb;
+		$this->forget();
 		$table = self::queue_table();
 		$row = $wpdb->get_row( $wpdb->prepare( "SELECT attempts FROM {$table} WHERE id = %d AND claim_token = %s AND status = 'claimed'", $id, $token ) );
 		if ( ! $row || '' === $token ) {
@@ -367,6 +570,8 @@ class Lingora_Db {
 	/** Stop work for a withdrawn source without deleting its saved translations. */
 	public function remove_source( string $source ): void {
 		global $wpdb;
+		// 草稿每次保存都会走到这里，页面缓存交给 transition_post_status 处理，避免误清。
+		$this->forget();
 		$strings = self::strings_table();
 		$ids = $wpdb->get_col( $wpdb->prepare( "SELECT id FROM {$strings} WHERE source = %s", $source ) );
 		$wpdb->delete( self::queue_table(), array( 'source' => $source ), array( '%s' ) );
@@ -447,29 +652,31 @@ class Lingora_Db {
 
 	public function original_for_translation( string $translated, string $language, string $context = 'html' ): string {
 		global $wpdb;
-		$strings_table = self::strings_table();
-		$trans_table   = self::translations_table();
-		// 译文可能碰撞（多个原文同一译文）：按 id 升序取候补，并跳过已撤回来源，
-		// 避免反向映射到错误页面或暴露私密内容。
-		$rows = $wpdb->get_results(
-			$wpdb->prepare(
-				"SELECT s.original, s.source
-				FROM %i s
-				INNER JOIN %i t ON t.string_id = s.id
-				WHERE s.context = %s AND t.language = %s AND t.translated = %s
-				ORDER BY s.id ASC
-				LIMIT 10",
-				$strings_table,
-				$trans_table,
-				$context,
-				$language,
-				$translated
-			)
-		);
-		if ( '' !== $wpdb->last_error ) {
-			return '';
+		$key = $context . '|' . $language . '|' . $translated;
+		if ( ! array_key_exists( $key, $this->reverse ) ) {
+			// 译文可能碰撞（多个原文同一译文）：按 id 升序取候补，并跳过已撤回来源，
+			// 避免反向映射到错误页面或暴露私密内容。
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT s.original, s.source
+					FROM %i s
+					INNER JOIN %i t ON t.string_id = s.id
+					WHERE s.context = %s AND t.language = %s AND t.translated = %s
+					ORDER BY s.id ASC
+					LIMIT 10",
+					self::strings_table(),
+					self::translations_table(),
+					$context,
+					$language,
+					$translated
+				)
+			);
+			if ( '' !== $wpdb->last_error ) {
+				return '';
+			}
+			$this->reverse[ $key ] = $rows ?: array();
 		}
-		foreach ( $rows ?: array() as $row ) {
+		foreach ( $this->reverse[ $key ] as $row ) {
 			if ( Lingora_Translator::source_is_public( (string) $row->source ) ) {
 				return (string) $row->original;
 			}

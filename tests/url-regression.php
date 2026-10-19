@@ -90,6 +90,17 @@ $_SERVER['REQUEST_URI'] = '/de';
 $routing = new Lingora_Rewrite( lingora()->languages, $options );
 $routing->detect();
 lingora_url_check( 'de' === $routing->current() && '/' === $_SERVER['REQUEST_URI'], 'root install bare prefix routes to home', $_SERVER['REQUEST_URI'] );
+// 静态首页的规范跳转不能指回访客正在请求的地址（/de/ → /de/ 死循环）。
+$_SERVER['REQUEST_URI'] = '/de/';
+$routing = new Lingora_Rewrite( lingora()->languages, $options );
+$routing->detect();
+$canonical = $routing->keep_language_on_canonical( $base . '/de/', $base . '/' );
+lingora_url_check( false === $canonical, 'canonical redirect never targets the requested URL', $canonical );
+$_SERVER['REQUEST_URI'] = '/de/about';
+$routing = new Lingora_Rewrite( lingora()->languages, $options );
+$routing->detect();
+$canonical = $routing->keep_language_on_canonical( $base . '/about/', $base . '/about' );
+lingora_url_check( $base . '/de/about/' === $canonical, 'genuine canonical redirects keep the language prefix', $canonical );
 $_SERVER['REQUEST_URI'] = '/deutschland/';
 $routing = new Lingora_Rewrite( lingora()->languages, $options );
 $routing->detect();

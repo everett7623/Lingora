@@ -35,15 +35,20 @@ $example_code = (string) ( Lingora_Languages::example_pair( $languages ?? array(
 		<span><?php esc_html_e( '自动翻译缺失字符串', 'lingora' ); ?></span>
 	</label>
 	<label class="lingora-check">
-		<input type="checkbox" id="opt-on-fly" <?php checked( $settings['translate_on_fly'] ); ?>>
-		<span><?php esc_html_e( '首次访问时即时翻译少量句子', 'lingora' ); ?></span>
+		<input type="checkbox" id="opt-page-cache" <?php checked( $settings['page_cache'] ); ?>>
+		<span><?php esc_html_e( '缓存已译完的页面（匿名访客直接读取，跳过主题渲染和翻译）', 'lingora' ); ?></span>
 	</label>
+	<p class="lingora-hint"><?php esc_html_e( '目标语言页面全部译完后才会缓存，最长保留 10 小时；文章、菜单、主题或译文变化时自动失效，保存本页设置也会清空缓存。已安装页面缓存插件（WP_CACHE）时由该插件负责缓存。', 'lingora' ); ?></p>
 	<label class="lingora-check">
 		<input type="checkbox" id="opt-scan-published" <?php checked( $settings['scan_published'] ); ?>>
-		<span><?php esc_html_e( '每天扫描已发布文章/页面/菜单，把未译字符串放入队列', 'lingora' ); ?></span>
+		<span><?php esc_html_e( '扫描已发布文章/页面/菜单（每天一次，文章发布后单独补扫），把未译字符串放入队列', 'lingora' ); ?></span>
+	</label>
+	<label class="lingora-check">
+		<input type="checkbox" id="opt-on-fly" <?php checked( $settings['translate_on_fly'] ); ?>>
+		<span><?php esc_html_e( '访客请求内同步翻译少量缺失句子（会拖慢首次访问，不推荐）', 'lingora' ); ?></span>
 	</label>
 	<label class="lingora-field">
-		<span><?php esc_html_e( '即时翻译条数上限', 'lingora' ); ?></span>
+		<span><?php esc_html_e( '同步翻译条数上限', 'lingora' ); ?></span>
 		<input id="opt-on-fly-limit" class="lingora-input" type="number" min="0" max="40" value="<?php echo esc_attr( (string) $settings['on_fly_limit'] ); ?>">
 	</label>
 	<label class="lingora-check">

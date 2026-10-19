@@ -12,13 +12,14 @@ Production has no asset build and no runtime dependency manager. PHP, CSS, and J
 - `includes/class-plugin.php` manually requires and constructs every service.
 - `includes/class-text.php` provides UTF-8 length/substr fallbacks when `mbstring` is unavailable.
 - `includes/class-content.php` is the shared public-content boundary.
-- `includes/class-db.php` owns the three custom tables and idempotent schema migrations.
-- `includes/class-translator.php` owns dictionary lookup, on-the-fly limits, queue claims, retries, and AI consent checks.
+- `includes/class-db.php` owns the four custom tables, idempotent schema migrations, and the request-level lookup memo (cleared on every write).
+- `includes/class-translator.php` owns dictionary lookup, the optional synchronous on-the-fly path, queue claims, retries, and AI consent checks.
+- `includes/class-page-cache.php` owns the translated page cache and its global version token.
 - `includes/class-scanner.php` owns the resumable public-post scanner.
 - `includes/class-rewrite.php` owns language detection and URL conversion.
 - `admin/` contains the five-page admin shell; `public/` contains the editor, switcher, and frontend styles.
 
-The plugin does not duplicate posts. `{prefix}lingora_strings` stores original text keyed by `hash + context`; `{prefix}lingora_translations` stores per-language `auto` or `human` rows; `{prefix}lingora_queue` stores token-claimed background work. Do not change the hash algorithm without a migration.
+The plugin does not duplicate posts. `{prefix}lingora_strings` stores original text keyed by `hash + context`; `{prefix}lingora_translations` stores per-language `auto` or `human` rows; `{prefix}lingora_queue` stores token-claimed background work; `{prefix}lingora_pages` stores compressed finished HTML of target-language pages, one row per URL, language and device. Do not change the hash algorithm without a migration.
 
 ## Security and privacy invariants
 
@@ -28,14 +29,16 @@ The plugin does not duplicate posts. `{prefix}lingora_strings` stores original t
 - Shared collection accepts public published unprotected content only. It excludes admin/REST/AJAX/cron/preview/search/feed/commerce/authenticated requests and dynamic shortcode output.
 - When a source becomes private or is deleted, pending work is removed while existing dictionary rows stay available for controlled data retention; source visibility blocks further lookup, AI, and public output.
 - API keys never appear in frontend data and are masked in bootstrap responses.
+- Visitor requests do not call AI unless the administrator explicitly enables `translate_on_fly` (off by default). Missing strings are batch-queued, and the queue is kicked at `shutdown` after the page has been sent.
+- The page cache stores only anonymous, query-free, public GET responses with HTTP 200 and no foreign `Set-Cookie`, and only when no translation work is pending. Commenter and post-password cookies block both collection and caching; cart, session and leftover login cookies (`wordpress_`, `wp-settings-`, `woocommerce_`, `wp_woocommerce_session_`, `edd_`, `PHPSESSID`, extendable via `lingora_page_cache_bypass_cookies`) bypass the cache. Pages with pending work define `DONOTCACHEPAGE` and send no-cache headers so external caches never freeze half-translated output. Any translation write, public content change, or relevant option change rotates the version token via direct SQL (safe inside output-buffer callbacks).
 
 ## Lifecycle
 
 `plugins_loaded` calls `Lingora_Plugin::boot()`. Rewrite detection is registered immediately so URL prefixes are removed before WordPress parses the request. Remaining services register at `init` priority 0 after options/database migration and textdomain loading. The boot and initialize methods are idempotent.
 
-Queue statuses are `pending`, `delayed`, `claimed`, and terminal `failed`; manual work is counted separately. `GET /lingora/v1/jobs` returns `queue`, `scan`, and `stats`. `/scan`, `/queue`, and `/missing` return HTTP 202 and do not claim that translation has completed.
+Queue statuses are `pending`, `delayed`, `claimed`, and terminal `failed`; manual work is counted separately. A worker run processes up to 8 claims of 12 rows within a 20-second budget (25 seconds shared per request), splits batches at 4000 bytes of source text, releases unprocessed claims, and reschedules `lingora_run_queue` while work remains. `GET /lingora/v1/jobs` returns `queue`, `scan`, and `stats`. `/scan`, `/queue`, and `/missing` return HTTP 202 and do not claim that translation has completed.
 
-Scanner state is persisted in `lingora_scan_state`, bounded to 20 posts per cron step, guarded by a stale lease, and idempotent on repeated triggers. Slug link generation never calls AI synchronously; it reads stored normalized slugs and queues public missing slugs.
+Scanner state is persisted in `lingora_scan_state`, bounded to 20 posts per cron step, guarded by a stale lease, and idempotent on repeated triggers. Scanned fragments pass through the same typography filters as the front end (`wptexturize`, `convert_chars`, `wpautop` for classic content, `capital_P_dangit`, `convert_smilies`) so hashes match rendered text; publishing a public post schedules `lingora_scan_post` for that post. Slug link generation never calls AI synchronously; it reads stored normalized slugs and queues public missing slugs.
 
 ## Verification
 
@@ -53,9 +56,9 @@ Isolated runtime checks use official `@wp-playground/cli` 3.1.55 in OS temp stor
 
 ```sh
 npm run sandbox:setup
-node tools/playground.mjs --wp=6.4 --php=8.1 --php-file=tests/frontend-regression.php --php-file=tests/url-regression.php --php-file=tests/api-regression.php --php-file=tests/queue-regression.php
+node tools/playground.mjs --wp=6.4 --php=8.1 --php-file=tests/frontend-regression.php --php-file=tests/url-regression.php --php-file=tests/api-regression.php --php-file=tests/queue-regression.php --php-file=tests/cache-regression.php
 node tools/playground.mjs --wp=6.4 --php=8.1 --plugin-check
-python tools/release.py --output dist/lingora-0.0.8.zip
+python tools/release.py --output dist/lingora-0.0.11.zip
 ```
 
 The runner has no host filesystem mount, no real API keys, and no real AI calls. Plugin Check runs in the sandbox and produces a report; its static findings still require maintainer review and do not guarantee WordPress.org approval. See `docs/development.md`, `docs/release-checklist.md`, and `docs/external-services.md`.

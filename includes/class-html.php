@@ -26,6 +26,13 @@ class Lingora_Html {
 	private array $exclude_ids = array();
 	private array $exclude_tags = array();
 
+	/**
+	 * 解析前取出的 script/style 原文（占位符 => 原文），序列化后原样放回。
+	 *
+	 * @var array<string, string>
+	 */
+	private array $raw = array();
+
 	public function __construct( Lingora_Translator $translator, Lingora_Languages $languages, ?Lingora_Options $options = null, ?Lingora_Db $db = null ) {
 		$this->translator = $translator;
 		$this->languages  = $languages;
@@ -57,12 +64,17 @@ class Lingora_Html {
 		$texts = array();
 		$this->collect( $dom->documentElement, $nodes, $texts );
 
-		$map = array();
-		if ( $texts && Lingora_Content::can_collect_request() ) {
+		$map     = array();
+		$collect = $texts && Lingora_Content::can_collect_request();
+		if ( $collect ) {
 			$map = $this->translator->resolve( $texts, $language, $source, ! $wrap_editor && ! $store_only && ! $force );
 		}
-		$hashes = array_values( array_unique( array_map( array( $this->db, 'hash' ), $texts ) ) );
-		$rows   = $hashes ? $this->db->map_for_language( $hashes, $language ) : array();
+		// 匿名访问时 resolve() 已给出全部译文；只有编辑器、强制入队和登录访客才需要字典 ID。
+		$rows = array();
+		if ( ! $collect || $wrap_editor || $force ) {
+			$hashes = array_values( array_unique( array_map( array( $this->db, 'hash' ), $texts ) ) );
+			$rows   = $hashes ? $this->db->map_for_language( $hashes, $language ) : array();
+		}
 		if ( $force && ! $this->languages->is_default( $language ) ) {
 			$known = array_map( static fn( $row ) => (string) $row['original'], $rows );
 			$this->translator->enqueue_originals( array_values( $known ), $language, $source, true );
@@ -107,6 +119,7 @@ class Lingora_Html {
 		if ( ! class_exists( 'DOMDocument' ) || '' === trim( $html ) ) {
 			return null;
 		}
+		$html     = $this->stash_raw_text( $html );
 		$previous = libxml_use_internal_errors( true );
 		try {
 			$dom    = new DOMDocument( '1.0', 'UTF-8' );
@@ -139,7 +152,7 @@ class Lingora_Html {
 			}
 			foreach ( $attributes as $attr ) {
 				$value = $node->getAttribute( $attr );
-				if ( Lingora_Translator::is_translatable( $value ) ) {
+				if ( Lingora_Translator::is_translatable( $value ) && ! Lingora_Gettext::is_output( $value ) ) {
 					$nodes[] = array( 'type' => 'attr', 'node' => $node, 'attr' => $attr, 'text' => $value );
 					$texts[] = $value;
 				}
@@ -147,7 +160,8 @@ class Lingora_Html {
 		}
 		if ( $node instanceof DOMText ) {
 			$text = $node->data;
-			if ( Lingora_Translator::is_translatable( $text ) ) {
+			// gettext 已输出目标语言文本（来自 .mo 或字典），不能再当作新原文采集并发给 AI。
+			if ( Lingora_Translator::is_translatable( $text ) && ! Lingora_Gettext::is_output( $text ) ) {
 				$nodes[] = array( 'type' => 'text', 'node' => $node, 'text' => $text );
 				$texts[] = $text;
 			}
@@ -217,7 +231,73 @@ class Lingora_Html {
 			$html_el->setAttribute( 'lang', str_replace( '_', '-', $this->languages->locale( $language ) ) );
 			$html_el->setAttribute( 'dir', $this->languages->is_rtl( $language ) ? 'rtl' : 'ltr' );
 		}
-		$out = $dom->saveHTML();
-		return is_string( $out ) && '' !== $out ? ( preg_replace( '/^<\?xml[^>]*>\s*/i', '', $out ) ?? $out ) : $original;
+		// loadHTML 的编码提示是处理指令；页面有 doctype 时它排在 doctype 之后，必须移除节点。
+		foreach ( iterator_to_array( $dom->childNodes ) as $node ) {
+			if ( $node instanceof DOMProcessingInstruction ) {
+				$dom->removeChild( $node );
+			}
+		}
+		if ( $this->declares_utf8( $dom ) ) {
+			// 整页 saveHTML() 会把所有非 ASCII 字符写成实体（中文体积约 2.7 倍）；页面自报 UTF-8 时逐节点输出原文。
+			$out = '';
+			foreach ( $dom->childNodes as $node ) {
+				$out .= $node instanceof DOMDocumentType ? $this->doctype( $node ) : (string) $dom->saveHTML( $node );
+			}
+		} else {
+			// 未自报编码的文档保留实体转义，不依赖外部的编码声明。
+			$out = (string) $dom->saveHTML();
+		}
+		return '' !== $out ? strtr( $out, $this->raw ) : $original;
+	}
+
+	private function declares_utf8( DOMDocument $dom ): bool {
+		foreach ( $dom->getElementsByTagName( 'meta' ) as $meta ) {
+			$charset = $meta->getAttribute( 'charset' );
+			if ( '' === $charset && 'content-type' === strtolower( $meta->getAttribute( 'http-equiv' ) ) && preg_match( '/charset\s*=\s*([\w-]+)/i', $meta->getAttribute( 'content' ), $match ) ) {
+				$charset = $match[1];
+			}
+			if ( '' !== $charset ) {
+				return in_array( strtolower( trim( $charset ) ), array( 'utf-8', 'utf8' ), true );
+			}
+		}
+		return false;
+	}
+
+	/** 逐节点序列化不输出 doctype，按解析结果重建。 */
+	private function doctype( DOMDocumentType $type ): string {
+		$out = '<!DOCTYPE ' . $type->name;
+		if ( '' !== $type->publicId ) {
+			$out .= ' PUBLIC "' . $type->publicId . '"' . ( '' !== $type->systemId ? ' "' . $type->systemId . '"' : '' );
+		} elseif ( '' !== $type->systemId ) {
+			$out .= ' SYSTEM "' . $type->systemId . '"';
+		}
+		return $out . ">\n";
+	}
+
+	/**
+	 * libxml 按 HTML4 规则解析，会删掉 script/style 里的 "</div>" 之类文本，破坏内联 JS 与 JSON-LD。
+	 * 解析前把这些元素的内容换成随机占位符，序列化后再放回；它们本就不参与翻译。
+	 * 正则超出 PCRE 限制时退回原始行为。
+	 */
+	private function stash_raw_text( string $html ): string {
+		$this->raw = array();
+		$token     = 'lingora-raw-' . wp_generate_password( 12, false ) . '-';
+		$result    = preg_replace_callback(
+			'#(<(script|style)\b(?:[^>"\']+|"[^"]*"|\'[^\']*\')*>)((?:[^<]+|<(?!/\2[\s/>]))*+)(</\2[^>]*>)#i',
+			function ( array $match ) use ( $token ): string {
+				if ( '' === trim( $match[3] ) ) {
+					return $match[0];
+				}
+				$key               = $token . count( $this->raw ) . '-';
+				$this->raw[ $key ] = $match[3];
+				return $match[1] . $key . $match[4];
+			},
+			$html
+		);
+		if ( null === $result ) {
+			$this->raw = array();
+			return $html;
+		}
+		return $result;
 	}
 }

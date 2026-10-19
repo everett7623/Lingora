@@ -94,7 +94,7 @@ $example_code = (string) ( Lingora_Languages::example_pair( $languages )['target
 		<div>
 			<span class="lingora-eyebrow"><?php esc_html_e( '任务', 'lingora' ); ?></span>
 			<h2><?php esc_html_e( '翻译任务', 'lingora' ); ?></h2>
-			<p class="lingora-hint"><?php esc_html_e( '队列里的空缺每 5 分钟自动处理一次。也可以立刻扫描已发布文章，或马上跑一轮队列。没人访问过的旧页面不会自己出现译文，除非先扫描或打开对应语言 URL。', 'lingora' ); ?></p>
+			<p class="lingora-hint"><?php esc_html_e( '新出现的空缺会在页面输出后交给后台立即处理，访客无需等待；后台在时间预算内连续处理，未完成部分自动续排，并每 5 分钟检查一次。文章发布后会单独预翻译；没人访问过的旧页面需要先扫描或打开对应语言 URL。', 'lingora' ); ?></p>
 		</div>
 	</div>
 		<p class="lingora-hint" id="lingora-job-summary" role="status" aria-live="polite" aria-atomic="true"><?php esc_html_e( '正在读取后台任务状态…', 'lingora' ); ?></p>

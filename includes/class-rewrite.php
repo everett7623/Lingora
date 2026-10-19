@@ -262,7 +262,15 @@ class Lingora_Rewrite {
 			return $redirect;
 		}
 		$target = $this->strip_editor_params( $this->language_url( $this->current(), $redirect ) );
-		return '' !== $target ? $target : $redirect;
+		if ( '' === $target ) {
+			return $redirect;
+		}
+		// WordPress 用去掉语言前缀后的 REQUEST_URI 拼出“请求地址”，规范地址却来自已加前缀的 home_url()，
+		// 两者永远不等：静态首页 /de/ 会被 301 回自身。以访客实际请求的地址判断是否真的需要跳转。
+		if ( strip_fragment_from_url( $target ) === strip_fragment_from_url( $this->strip_editor_params( $this->current_url() ) ) ) {
+			return false;
+		}
+		return $target;
 	}
 
 	/**

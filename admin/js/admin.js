@@ -673,7 +673,7 @@
     if (!btn) return;
     const fields = {
       auto_translate: 'opt-auto-translate', translate_on_fly: 'opt-on-fly', on_fly_limit: 'opt-on-fly-limit',
-      scan_published: 'opt-scan-published', translate_gettext: 'opt-gettext', translate_slugs: 'opt-slugs',
+      page_cache: 'opt-page-cache', scan_published: 'opt-scan-published', translate_gettext: 'opt-gettext', translate_slugs: 'opt-slugs',
       search_translations: 'opt-search', add_hreflang: 'opt-hreflang', multilingual_sitemap: 'opt-sitemap',
       detect_browser: 'opt-detect', remember_language: 'opt-remember', switcher_enabled: 'opt-switcher',
       switcher_in_menu: 'opt-switcher-menu', switcher_style: 'opt-switcher-style', switcher_position: 'opt-switcher-position',

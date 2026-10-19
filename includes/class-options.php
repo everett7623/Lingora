@@ -13,6 +13,12 @@ class Lingora_Options {
 	public const SETTINGS_KEY  = 'lingora_settings';
 	public const LANGUAGES_KEY = 'lingora_languages';
 
+	/** @var array<string, mixed>|null 上次读取的原始设置，用于判断合并结果能否复用。 */
+	private ?array $raw = null;
+
+	/** @var array<string, mixed> */
+	private array $merged = array();
+
 	/**
 	 * @return array<string, mixed>
 	 */
@@ -21,8 +27,10 @@ class Lingora_Options {
 			'url_mode'               => 'directory',
 			'hide_default'           => true,
 			'auto_translate'         => true,
-			'translate_on_fly'       => true,
+			// 访客请求内同步调用 AI 会阻塞首屏（最长 10 秒），默认只交给后台队列。
+			'translate_on_fly'       => false,
 			'on_fly_limit'           => 8,
+			'page_cache'             => true,
 			'add_hreflang'           => true,
 			'detect_browser'         => true,
 			'remember_language'      => true,
@@ -64,6 +72,23 @@ class Lingora_Options {
 		}
 		self::migrate_ui();
 		self::migrate_connection();
+		self::migrate_performance();
+	}
+
+	/**
+	 * 0.0.11 起即时翻译改为默认关闭：旧版本默认开启，站点升级后一次性关闭，
+	 * 缺失文案改由后台立即处理。站长之后手动重新开启不会被再次改回。
+	 */
+	public static function migrate_performance(): void {
+		if ( '0.0.11' === get_option( 'lingora_perf_version' ) ) {
+			return;
+		}
+		$settings = get_option( self::SETTINGS_KEY, array() );
+		if ( is_array( $settings ) && ! empty( $settings['translate_on_fly'] ) ) {
+			$settings['translate_on_fly'] = false;
+			update_option( self::SETTINGS_KEY, $settings, false );
+		}
+		update_option( 'lingora_perf_version', '0.0.11', false );
 	}
 
 	/**
@@ -114,7 +139,13 @@ class Lingora_Options {
 		if ( ! is_array( $stored ) ) {
 			$stored = array();
 		}
-		return $this->deep_merge( self::defaults(), $stored );
+		// 每个链接、每条 gettext 都会读设置；原始值未变时复用合并结果。
+		// 对象缓存返回同一数组时 !== 比较是 O(1)，值变化时自然失效。
+		if ( $stored !== $this->raw ) {
+			$this->raw    = $stored;
+			$this->merged = $this->deep_merge( self::defaults(), $stored );
+		}
+		return $this->merged;
 	}
 
 	public function get( string $key, mixed $fallback = null ): mixed {

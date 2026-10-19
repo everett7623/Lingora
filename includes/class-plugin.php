@@ -23,6 +23,7 @@ require_once LINGORA_PATH . 'includes/class-translator.php';
 require_once LINGORA_PATH . 'includes/class-html.php';
 require_once LINGORA_PATH . 'includes/class-rewrite.php';
 require_once LINGORA_PATH . 'includes/class-detect.php';
+require_once LINGORA_PATH . 'includes/class-page-cache.php';
 require_once LINGORA_PATH . 'includes/class-frontend.php';
 require_once LINGORA_PATH . 'includes/class-switcher.php';
 require_once LINGORA_PATH . 'includes/class-seo.php';
@@ -49,6 +50,7 @@ final class Lingora_Plugin {
 	public Lingora_Translator $translator;
 	public Lingora_Rewrite $rewrite;
 	public Lingora_Detect $detect;
+	public Lingora_Page_Cache $page_cache;
 	public Lingora_Frontend $frontend;
 	public Lingora_Switcher $switcher;
 	public Lingora_Seo $seo;
@@ -78,7 +80,8 @@ final class Lingora_Plugin {
 		$this->translator = new Lingora_Translator( $this->db, $this->ai, $this->options, $this->languages );
 		$this->rewrite     = new Lingora_Rewrite( $this->languages, $this->options );
 		$this->detect      = new Lingora_Detect( $this->languages, $this->rewrite, $this->options );
-		$this->frontend    = new Lingora_Frontend( $this->translator, $this->languages, $this->options );
+		$this->page_cache  = new Lingora_Page_Cache( $this->languages, $this->options, $this->rewrite, $this->detect );
+		$this->frontend    = new Lingora_Frontend( $this->translator, $this->languages, $this->options, $this->page_cache );
 		$this->switcher    = new Lingora_Switcher( $this->languages, $this->rewrite, $this->options );
 		$this->seo         = new Lingora_Seo( $this->languages, $this->rewrite, $this->options );
 		$this->gettext     = new Lingora_Gettext( $this->translator, $this->languages, $this->options );
@@ -113,6 +116,7 @@ final class Lingora_Plugin {
 		add_action( 'admin_init', array( $this, 'privacy_policy' ) );
 
 		$this->detect->register();
+		$this->page_cache->register();
 		$this->frontend->register();
 		$this->switcher->register();
 		$this->seo->register();
@@ -145,7 +149,7 @@ final class Lingora_Plugin {
 			return;
 		}
 		$content = '<p>' . esc_html__( '本站使用 Lingora 提供多语言内容。管理员启用 AI 翻译并授权后，待翻译的公开页面文字、指定属性及可选 URL 别名会发送给管理员选择的 AI 服务商，同时发送目标语言和模型信息。服务商可能需要付费账户，数据处理取决于所选服务的条款和隐私政策。请在本站政策中填写实际服务商和相应政策链接。', 'lingora' ) . '</p>';
-		$content .= '<p>' . esc_html__( '原文和译文保存在本站数据库中。启用记住语言后，Lingora 使用 lingora_lang Cookie 保存语言代码，期限为 30 天；关闭该选项后不再写入 Cookie。卸载插件会删除其设置、密钥、译文及任务数据，停用则保留这些数据。', 'lingora' ) . '</p>';
+		$content .= '<p>' . esc_html__( '原文和译文保存在本站数据库中；匿名访客看到的已完成译文页面会在本站数据库中缓存最长 10 小时，不含登录用户或评论者的内容。启用记住语言后，Lingora 使用 lingora_lang Cookie 保存语言代码，期限为 30 天；关闭该选项后不再写入 Cookie。卸载插件会删除其设置、密钥、译文、任务及页面缓存数据，停用则保留设置与译文。', 'lingora' ) . '</p>';
 		wp_add_privacy_policy_content( 'Lingora', $content );
 	}
 

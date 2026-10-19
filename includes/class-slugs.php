@@ -73,6 +73,7 @@ class Lingora_Slugs {
 			if ( empty( $vars[ $key ] ) || ! is_string( $vars[ $key ] ) ) { continue; }
 			$segments = explode( '/', $vars[ $key ] );
 			foreach ( $segments as &$segment ) {
+				if ( self::is_fixed_segment( $segment ) ) { continue; }
 				$original = $this->db->original_for_translation( self::normalize_slug( $segment ), $this->languages->current(), 'slug' );
 				if ( '' !== $original ) { $segment = $original; }
 			}
@@ -119,7 +120,7 @@ class Lingora_Slugs {
 		if ( ! $this->options->get( 'translate_slugs', true ) ) { return $path; }
 		$segments = explode( '/', $path );
 		foreach ( $segments as &$segment ) {
-			if ( '' === $segment ) { continue; }
+			if ( self::is_fixed_segment( $segment ) ) { continue; }
 			$original = $segment;
 			if ( ! $this->languages->is_default( $source_language ) ) {
 				$found = $this->db->original_for_translation( self::normalize_slug( $segment ), $source_language, 'slug' );
@@ -130,6 +131,11 @@ class Lingora_Slugs {
 		}
 		unset( $segment );
 		return implode( '/', $segments );
+	}
+
+	/** 空段与纯数字段（日期、分页、ID）不会有译名；跳过可省去每段两次字典查询。 */
+	private static function is_fixed_segment( string $segment ): bool {
+		return '' === $segment || ctype_digit( $segment );
 	}
 
 	private function translated_slug( string $slug, string $language ): string {

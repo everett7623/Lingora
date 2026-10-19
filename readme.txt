@@ -4,7 +4,7 @@ Tags: translation, multilingual, ai, language, i18n
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.0.10
+Stable tag: 0.0.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -27,6 +27,11 @@ This release supports single-site WordPress installations. Network activation is
 * hreflang, canonical URLs, multilingual sitemaps, and translated search
 * Administrator visual editor with exact stored string IDs
 * Resumable public-content scanning and queue status in the dashboard
+* Translated page cache: fully translated target-language pages are served to anonymous visitors without re-rendering, and are never cached while translations are still pending
+
+= Performance =
+
+Visitors never wait for an AI provider by default. Missing strings are queued and processed in the background right after the page is sent; translations are stored once and reused on every later view. Fully translated pages are cached for up to 10 hours and invalidated automatically when content, menus, themes, settings, or translations change. When a page cache plugin is installed (`WP_CACHE`), Lingora leaves page caching to it and marks incomplete pages with `DONOTCACHEPAGE` so they are not cached half-translated.
 
 Draft, private, password-protected, authenticated, admin, REST, AJAX, preview, feed, search, account, cart, and checkout output is excluded from shared collection. Dynamic blocks and shortcodes are not executed by the scanner.
 
@@ -42,7 +47,7 @@ AI providers may charge separately and may process or retain submitted content u
 * Google Gemini API: [terms](https://ai.google.dev/gemini-api/terms) and [privacy](https://policies.google.com/privacy)
 * xAI: [terms](https://x.ai/legal/terms-of-service-enterprise) and [privacy](https://x.ai/legal/privacy-policy)
 
-Translation data, source strings, queue state, and provider settings are stored in WordPress. API keys are masked in REST responses. The optional `lingora_lang` cookie stores the selected language for 30 days. Uninstalling removes Lingora tables, options, credentials, and scheduled jobs; deactivation keeps them.
+Translation data, source strings, queue state, cached anonymous translated pages, and provider settings are stored in WordPress. API keys are masked in REST responses. The optional `lingora_lang` cookie stores the selected language for 30 days. Uninstalling removes Lingora tables, options, credentials, and scheduled jobs; deactivation keeps settings and translations.
 
 == Installation ==
 
@@ -57,6 +62,9 @@ Translation data, source strings, queue state, and provider settings are stored 
 = Does Lingora create translated posts? =
 No. It keeps one set of public posts and stores translations in dictionary tables.
 
+= Is a page translated again on every visit? =
+No. Each string is sent to the AI provider once and stored in the dictionary; later views reuse it. Once a target-language page has no pending strings, Lingora caches the finished HTML for anonymous visitors, so repeat views skip both theme rendering and translation.
+
 = Does adding an API key send my content? =
 No. AI network requests require explicit consent. When enabled, selected public content is sent to the configured provider.
 
@@ -67,6 +75,20 @@ Check that the language is enabled, the page is public, the URL is not excluded,
 No. This release is for single-site installations.
 
 == Changelog ==
+
+= 0.0.11 =
+* Add a translated page cache for anonymous visitors, with automatic invalidation and page-cache plugin compatibility (`DONOTCACHEPAGE` while translations are pending). Visitors with cart, session, or login cookies are never served cached pages; sites can add cookie prefixes with the `lingora_page_cache_bypass_cookies` filter.
+* Synchronous on-the-fly AI translation is now off by default and is turned off once on upgrade; missing strings go to the background queue, which starts right after the page is sent.
+* The background queue now processes several batches per run within a time budget and reschedules itself instead of handling only 12 strings every 5 minutes.
+* Batch translation requests are split by text size so long paragraphs no longer truncate the model's JSON response.
+* Far fewer database queries on target-language pages: batched string inserts and queueing, request-level lookup caching, one gettext preload per request, and no slug lookups for numeric URL segments.
+* Scanned text now goes through the same typography filters as the front end, so pre-translated strings match rendered pages; published posts are pre-translated right away.
+* Gettext output that is already translated is no longer collected again as new source text.
+* Exclusion paths starting with `/` match whole path segments, so `/feed` no longer excludes pages such as `/feedback/`.
+* Requests carrying commenter or post-password cookies are never collected into the shared dictionary or cached.
+* Fix an infinite 301 redirect on the target-language home page (`/de/` → `/de/`) when the site uses a static front page.
+* Fix inline `<script>`/`<style>` content and JSON-LD losing closing-tag text such as `"</div>"` on translated pages.
+* Translated pages no longer contain a stray `<?xml encoding="UTF-8">` line, and keep UTF-8 text instead of HTML entities (non-Latin pages are up to about 2.7× smaller).
 
 = 0.0.10 =
 * Use a versioned frontend CSS filename so themes removing query parameters cannot reuse cached styles from older releases.

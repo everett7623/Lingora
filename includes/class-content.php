@@ -58,6 +58,19 @@ class Lingora_Content {
 
 	public static function can_collect_request(): bool {
 		// Authenticated HTML can contain account-specific copy even on a public URL.
-		return self::is_public_request() && ! is_user_logged_in();
+		return self::is_public_request() && ! is_user_logged_in() && ! self::has_personal_cookie();
+	}
+
+	/**
+	 * 评论者 Cookie 会让页面回显其姓名、邮箱和待审核评论，文章密码 Cookie 会解锁受保护内容；
+	 * 这些都不是公开内容，既不能进入共享字典，也不能写入页面缓存。
+	 */
+	private static function has_personal_cookie(): bool {
+		foreach ( array_keys( $_COOKIE ) as $name ) {
+			if ( str_starts_with( (string) $name, 'comment_author_' ) || str_starts_with( (string) $name, 'wp-postpass_' ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

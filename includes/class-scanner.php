@@ -26,6 +26,8 @@ class Lingora_Scanner {
 	public function register(): void {
 		add_action( 'lingora_scan_published', array( $this, 'cron_scan' ) );
 		add_action( 'lingora_scan_step', array( $this, 'scan_step' ) );
+		add_action( 'lingora_scan_post', array( $this, 'scan_post' ) );
+		add_action( 'transition_post_status', array( $this, 'schedule_post' ), 20, 3 );
 		if ( $this->options->get( 'scan_published', true ) ) {
 			if ( ! wp_next_scheduled( 'lingora_scan_published' ) ) {
 				wp_schedule_event( time() + 120, 'daily', 'lingora_scan_published' );
@@ -139,18 +141,67 @@ class Lingora_Scanner {
 		return array( 'posts' => $state['scanned'], 'strings' => $state['strings'], 'languages' => count( $this->targets() ) );
 	}
 
+	/** 文章发布或更新后异步预翻译该文，不必等每日扫描或第一位访客。 */
+	public function schedule_post( string $new_status, string $old_status, $post ): void {
+		unset( $old_status );
+		if ( 'publish' !== $new_status || ! $post instanceof WP_Post || wp_is_post_revision( $post ) || wp_is_post_autosave( $post ) ) {
+			return;
+		}
+		if ( ! $this->options->get( 'scan_published', true ) || ! Lingora_Content::is_public_post( $post ) ) {
+			return;
+		}
+		$args = array( (int) $post->ID );
+		if ( ! wp_next_scheduled( 'lingora_scan_post', $args ) ) {
+			wp_schedule_single_event( time(), 'lingora_scan_post', $args );
+		}
+	}
+
+	public function scan_post( int $post_id ): void {
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post || ! Lingora_Content::is_public_post( $post ) ) {
+			return;
+		}
+		try {
+			$texts = $this->from_post( $post );
+			foreach ( $this->targets() as $language ) {
+				$this->translator->enqueue_originals( $texts, $language, 'post:' . $post->ID );
+			}
+		} catch ( Throwable $e ) {
+			// 每日扫描会再次覆盖这篇文章。
+			unset( $e );
+		}
+	}
+
 	private function from_post( WP_Post $post ): array {
 		if ( ! class_exists( 'DOMDocument' ) ) { throw new RuntimeException( 'DOM unavailable' ); }
 		$html = new Lingora_Html( $this->translator, $this->languages, $this->options );
-		$fragments = $this->static_fragments( parse_blocks( $post->post_content ) );
-		$fragments[] = '<p>' . esc_html( $post->post_title ) . '</p>';
-		if ( ! str_contains( $post->post_excerpt, '[' ) ) { $fragments[] = $post->post_excerpt; }
+		$autop = ! has_blocks( $post->post_content );
+		$fragments = array();
+		foreach ( $this->static_fragments( parse_blocks( $post->post_content ) ) as $fragment ) {
+			$fragments[] = $this->display( $fragment, 'the_content', $autop );
+		}
+		$fragments[] = '<p>' . $this->display( $post->post_title, 'the_title' ) . '</p>';
+		if ( ! str_contains( $post->post_excerpt, '[' ) ) { $fragments[] = $this->display( $post->post_excerpt, 'the_excerpt', true ); }
 		$texts = array();
 		foreach ( $fragments as $fragment ) {
 			// Shortcodes and dynamic blocks may conceal private content; never execute them.
 			if ( ! str_contains( $fragment, '[' ) ) { $texts = array_merge( $texts, $html->extract( $fragment ) ); }
 		}
 		return array_values( array_unique( $texts ) );
+	}
+
+	/**
+	 * 套用前台同样的纯排版过滤（弯引号、破折号、段落、WordPress 大小写、表情）。
+	 * 否则扫描入库的 "don't" 与页面上的 "don’t" hash 不同，预翻译永远对不上。
+	 * 只做文本替换，不执行短代码或动态区块；站点移除了某个过滤器时同样跳过。
+	 */
+	private function display( string $text, string $filter, bool $autop = false ): string {
+		foreach ( array( 'wptexturize', 'convert_chars', 'wpautop', 'capital_P_dangit', 'convert_smilies' ) as $callback ) {
+			if ( ( 'wpautop' !== $callback || $autop ) && false !== has_filter( $filter, $callback ) ) {
+				$text = (string) $callback( $text );
+			}
+		}
+		return $text;
 	}
 
 	private function static_fragments( array $blocks ): array {
@@ -173,7 +224,8 @@ class Lingora_Scanner {
 					if ( ! $post instanceof WP_Post || ! Lingora_Content::is_public_post( $post ) ) { continue; }
 					$source = 'post:' . $post->ID;
 				} else { $source = 'menu'; }
-				foreach ( $this->targets() as $language ) { $this->translator->enqueue_originals( array( $item->title ), $language, $source ); }
+				$title = trim( wp_strip_all_tags( $this->display( (string) $item->title, 'the_title' ) ) );
+				foreach ( $this->targets() as $language ) { $this->translator->enqueue_originals( array( html_entity_decode( $title, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ), $language, $source ); }
 				if ( ++$count >= 200 ) { return $count; }
 			}
 		}

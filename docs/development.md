@@ -26,8 +26,19 @@ Do not bypass this boundary in a scanner, renderer, gettext callback, or new AI 
 | `{prefix}lingora_strings` | Original text, context, source | `(hash, context)` |
 | `{prefix}lingora_translations` | Per-language automatic/human text | `(string_id, language)` |
 | `{prefix}lingora_queue` | Pending and retryable background work | `(string_id, language)` |
+| `{prefix}lingora_pages` | Compressed finished HTML of target-language pages | `cache_key` (URL + language + device) |
 
 Schema changes belong in `Lingora_Db::install()` with an incremented `DB_VERSION`. Migration must be idempotent and preserve existing translations. Automatic writes must never overwrite an existing human row, including when a human edit arrives while a provider request is in flight.
+
+## Rendering performance
+
+A target-language request costs one DOM pass plus a handful of queries: new strings are inserted and queued in batches, `Lingora_Db` memoizes lookups for the rest of the request (any write clears the memo), gettext loads its known strings once, and numeric URL segments skip slug lookups. Visitors never wait for AI unless `translate_on_fly` is enabled; new automatic work is kicked at `shutdown`.
+
+`Lingora_Html` parses with libxml's HTML4 parser, which drops closing-tag text inside raw-text elements. It therefore swaps `<script>`/`<style>` contents for random placeholders before parsing and restores them verbatim after serialization. Documents that declare UTF-8 are serialized node by node so text stays UTF-8 instead of entities; the libxml encoding hint (a processing instruction) is always removed.
+
+`Lingora_Rewrite::keep_language_on_canonical()` compares WordPress's canonical target with the URL the visitor actually requested (with its language prefix). WordPress itself only sees the stripped `REQUEST_URI`, so without this check a static front page redirected `/de/` to itself.
+
+`Lingora_Page_Cache` serves finished pages at `template_redirect` before the theme renders. Requests with cart, session, or leftover login cookies bypass it (prefix list filterable via `lingora_page_cache_bypass_cookies`); analytics cookies do not. A page is stored only when no translation work is pending; otherwise it is marked `DONOTCACHEPAGE` for external caches. Invalidation rotates one global token (`lingora_cache_version`) on any translation write, public post transition, comment, menu, widget, theme, plugin, or relevant option change. The token is read before rendering and stored with the page, so changes during rendering cannot be saved as current.
 
 ## REST API
 

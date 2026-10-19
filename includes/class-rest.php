@@ -70,7 +70,7 @@ class Lingora_Rest {
 					$patch[ $key ] = $body[ $key ];
 				}
 			}
-			foreach ( array( 'hide_default', 'auto_translate', 'translate_on_fly', 'add_hreflang', 'detect_browser', 'remember_language', 'translate_slugs', 'translate_gettext', 'multilingual_sitemap', 'search_translations', 'scan_published', 'switcher_enabled', 'switcher_in_menu', 'switcher_show_flag', 'switcher_show_code', 'switcher_show_name', 'ai_consent' ) as $key ) {
+			foreach ( array( 'hide_default', 'auto_translate', 'translate_on_fly', 'page_cache', 'add_hreflang', 'detect_browser', 'remember_language', 'translate_slugs', 'translate_gettext', 'multilingual_sitemap', 'search_translations', 'scan_published', 'switcher_enabled', 'switcher_in_menu', 'switcher_show_flag', 'switcher_show_code', 'switcher_show_name', 'ai_consent' ) as $key ) {
 				if ( array_key_exists( $key, $body ) ) {
 					if ( ! is_bool( $body[ $key ] ) ) { throw new InvalidArgumentException( __( '开关设置必须是布尔值。', 'lingora' ) ); }
 					$patch[ $key ] = $body[ $key ];
@@ -90,6 +90,8 @@ class Lingora_Rest {
 			}
 			$patch = array_merge( $patch, $this->connection_patch( $body ) );
 			if ( $patch ) { $this->options->update( $patch ); }
+			// 保存设置即清空译文页面缓存，也可作为手动清缓存的入口。
+			Lingora_Page_Cache::invalidate();
 			return $this->bootstrap();
 		} );
 	}

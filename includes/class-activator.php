@@ -16,6 +16,7 @@ class Lingora_Activator {
 		}
 		Lingora_Db::install();
 		Lingora_Options::seed();
+		Lingora_Page_Cache::invalidate();
 
 		add_filter( 'cron_schedules', array( self::class, 'schedules' ) );
 		wp_clear_scheduled_hook( 'lingora_process_queue' );
