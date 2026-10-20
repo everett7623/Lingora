@@ -1,8 +1,8 @@
 # Lingora 项目结构优化方案
 
-状态：待确认，尚未执行  
+状态：第一阶段已执行（纯结构重排）\
 记录日期：2026-10-16  
-适用版本：0.0.10
+适用版本：0.0.11
 
 ## 目标
 
@@ -75,11 +75,13 @@ Lingora/
 | `src/Translation/` | `class-translator.php`、`class-scanner.php`、`class-gettext.php` |
 | `src/Language/` | `class-languages.php`、`class-flags.php`、`class-detect.php` |
 | `src/Routing/` | `class-rewrite.php`、`class-slugs.php`、`class-seo.php`、`class-sitemap.php`、`class-sitemaps-provider.php`、`class-search.php` |
-| `src/Frontend/` | `class-frontend.php`、`class-switcher.php`、`class-editor.php` |
+| `src/Frontend/` | `class-frontend.php`、`class-switcher.php`、`class-editor.php`、`class-page-cache.php`（0.0.11 新增） |
 | `src/Rest/` | `class-rest.php` |
 | `src/Integration/` | `class-woocommerce.php` |
 
-`src/bootstrap.php` 负责集中加载以上文件。入口 `lingora.php` 只加载该文件，避免继续在核心协调器中维护长 `require_once` 列表。第一阶段使用显式加载清单，不引入隐式 autoload 行为。
+`src/bootstrap.php` 负责集中加载以上文件。入口 `lingora.php` 只加载该文件，避免继续在核心协调器中维护长 `require_once` 列表。第一阶段使用显式加载清单，不引入隐式 autoload 行为。`class-sitemaps-provider.php` 继承核心 `WP_Sitemaps_Provider`，仍由 `Lingora_Sitemap::boot_provider()` 按需加载，不进入启动清单。
+
+原 `includes/`、`admin/`、`admin/views/`、`public/` 下的目录守卫 `index.php` 随目录迁移；`src/` 及其每个子目录、`templates/`、`templates/admin/` 都保留同样的守卫文件，`assets/` 与 `languages/` 保持原样。
 
 ## 模板与资源映射
 
@@ -88,7 +90,7 @@ Lingora/
 | `admin/views/*.php` | `templates/admin/*.php` |
 | `admin/css/admin.css` | `assets/css/admin.css` |
 | `admin/js/admin.js` | `assets/js/admin.js` |
-| `public/css/frontend-0.0.10.css` | `assets/css/frontend-0.0.10.css` |
+| `public/css/frontend-0.0.11.css` | `assets/css/frontend-0.0.11.css` |
 | `public/js/editor.js` | `assets/js/editor.js` |
 | `public/js/switcher.js` | `assets/js/switcher.js` |
 | `assets/icon.svg` | `assets/images/icon.svg` |
@@ -128,14 +130,14 @@ Lingora/
 
 ## 验证清单
 
-- [ ] 所有生产 PHP 文件执行语法检查。
-- [ ] `admin.js`、`editor.js`、`switcher.js` 和 `playground.mjs` 执行 `node --check`。
-- [ ] `git diff --check` 通过。
-- [ ] frontend、URL、API、queue、switcher 和 lifecycle 回归测试通过。
-- [ ] WordPress 6.4 / PHP 8.1 基线 smoke 测试通过。
-- [ ] `python tools/release.py --check` 通过。
-- [ ] 最终 ZIP 只包含允许的运行时文件，且所有条目位于 `lingora/` 下。
-- [ ] 新生成的 `dist/lingora.zip` 可解压且 `ZipFile.testzip()` 无错误。
+- [x] 所有生产 PHP 文件执行语法检查。
+- [x] `admin.js`、`editor.js`、`switcher.js` 和 `playground.mjs` 执行 `node --check`。
+- [x] `git diff --check` 通过。
+- [x] frontend、URL、API、queue、switcher、cache 和 lifecycle 回归测试通过（WordPress 6.4 / PHP 8.1 与 7.1.3 / PHP 8.5）。
+- [x] WordPress 6.4 / PHP 8.1 基线 smoke 测试通过。
+- [x] `python tools/release.py --check` 通过。
+- [x] 最终 ZIP 只包含允许的运行时文件，且所有条目位于 `lingora/` 下。
+- [x] 新生成的 `dist/lingora.zip` 可解压且 `ZipFile.testzip()` 无错误；`--zip` 安装后 smoke 与 cache 回归通过。
 
 ## 回滚方案
 

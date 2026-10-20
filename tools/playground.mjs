@@ -152,7 +152,7 @@ async function copyPlugin(php) {
   for (const file of ['lingora.php', 'uninstall.php', 'readme.txt', 'LICENSE']) {
     php.writeFile(`${destination}/${file}`, await readFile(join(repository, file)));
   }
-  for (const folder of ['admin', 'assets', 'includes', 'languages', 'public']) {
+  for (const folder of ['assets', 'languages', 'src', 'templates']) {
     if (!existsSync(join(repository, folder))) continue;
     php.mkdirTree(`${destination}/${folder}`);
     await copyIntoWasm(php, join(repository, folder), `${destination}/${folder}`);

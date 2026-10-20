@@ -40,7 +40,7 @@ lingora_switcher_check( str_contains( $markup, 'data-lingora-version="' . LINGOR
 lingora()->switcher->enqueue();
 lingora_switcher_check( LINGORA_VERSION === wp_styles()->registered['lingora-frontend']->ver && LINGORA_VERSION === wp_scripts()->registered['lingora-switcher']->ver, 'frontend assets carry the release cache version' );
 $style_path = wp_parse_url( wp_styles()->registered['lingora-frontend']->src, PHP_URL_PATH );
-lingora_switcher_check( str_ends_with( $style_path, '/frontend-' . LINGORA_VERSION . '.css' ) && is_file( LINGORA_PATH . 'public/css/frontend-' . LINGORA_VERSION . '.css' ), 'CSS cache identity survives removal of the version query parameter' );
+lingora_switcher_check( str_ends_with( $style_path, '/frontend-' . LINGORA_VERSION . '.css' ) && is_file( LINGORA_PATH . 'assets/css/frontend-' . LINGORA_VERSION . '.css' ), 'CSS cache identity survives removal of the version query parameter' );
 lingora()->admin->enqueue( 'lingora-languages' );
 $inline = wp_scripts()->get_data( 'lingora-admin', 'data' );
 lingora_switcher_check( str_contains( $inline, 'flagUrls' ) && str_contains( $inline, '/us.svg' ) && str_contains( $inline, '/tw.svg' ), 'legacy language records without flags receive resolved admin SVG URLs' );

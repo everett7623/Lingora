@@ -33,13 +33,13 @@ class Lingora_Switcher {
 	public function enqueue(): void {
 		wp_enqueue_style(
 			'lingora-frontend',
-			LINGORA_URL . 'public/css/frontend-' . LINGORA_VERSION . '.css',
+			LINGORA_URL . 'assets/css/frontend-' . LINGORA_VERSION . '.css',
 			array(),
 			LINGORA_VERSION
 		);
 		wp_enqueue_script(
 			'lingora-switcher',
-			LINGORA_URL . 'public/js/switcher.js',
+			LINGORA_URL . 'assets/js/switcher.js',
 			array( 'wp-i18n' ),
 			LINGORA_VERSION,
 			true

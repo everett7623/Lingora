@@ -57,10 +57,10 @@ class Lingora_Flags {
 		if ( 1 !== preg_match( '/^[a-z]{2}$/', $country ) ) {
 			$country = self::country( $code );
 		}
-		if ( ! is_file( LINGORA_PATH . 'public/vendor/flag-icons/4x3/' . $country . '.svg' ) ) {
+		if ( ! is_file( LINGORA_PATH . 'assets/vendor/flag-icons/4x3/' . $country . '.svg' ) ) {
 			$country = 'xx';
 		}
-		return LINGORA_URL . 'public/vendor/flag-icons/4x3/' . $country . '.svg';
+		return LINGORA_URL . 'assets/vendor/flag-icons/4x3/' . $country . '.svg';
 	}
 
 	public static function markup( string $code, string $flag = '' ): string {

@@ -9,34 +9,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once LINGORA_PATH . 'includes/class-activator.php';
-require_once LINGORA_PATH . 'includes/class-deactivator.php';
-require_once LINGORA_PATH . 'includes/class-options.php';
-require_once LINGORA_PATH . 'includes/class-text.php';
-require_once LINGORA_PATH . 'includes/class-content.php';
-require_once LINGORA_PATH . 'includes/class-db.php';
-require_once LINGORA_PATH . 'includes/class-flags.php';
-require_once LINGORA_PATH . 'includes/class-languages.php';
-require_once LINGORA_PATH . 'includes/class-providers.php';
-require_once LINGORA_PATH . 'includes/class-ai-client.php';
-require_once LINGORA_PATH . 'includes/class-translator.php';
-require_once LINGORA_PATH . 'includes/class-html.php';
-require_once LINGORA_PATH . 'includes/class-rewrite.php';
-require_once LINGORA_PATH . 'includes/class-detect.php';
-require_once LINGORA_PATH . 'includes/class-page-cache.php';
-require_once LINGORA_PATH . 'includes/class-frontend.php';
-require_once LINGORA_PATH . 'includes/class-switcher.php';
-require_once LINGORA_PATH . 'includes/class-seo.php';
-require_once LINGORA_PATH . 'includes/class-gettext.php';
-require_once LINGORA_PATH . 'includes/class-slugs.php';
-require_once LINGORA_PATH . 'includes/class-sitemap.php';
-require_once LINGORA_PATH . 'includes/class-search.php';
-require_once LINGORA_PATH . 'includes/class-woocommerce.php';
-require_once LINGORA_PATH . 'includes/class-scanner.php';
-require_once LINGORA_PATH . 'includes/class-rest.php';
-require_once LINGORA_PATH . 'includes/class-editor.php';
-require_once LINGORA_PATH . 'admin/class-admin.php';
-
 final class Lingora_Plugin {
 	private static ?self $instance = null;
 	private bool $initialized = false;

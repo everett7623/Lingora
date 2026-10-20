@@ -26,7 +26,7 @@ define( 'LINGORA_PATH', plugin_dir_path( __FILE__ ) );
 define( 'LINGORA_URL', plugin_dir_url( __FILE__ ) );
 define( 'LINGORA_BASENAME', plugin_basename( __FILE__ ) );
 
-require_once LINGORA_PATH . 'includes/class-plugin.php';
+require_once LINGORA_PATH . 'src/bootstrap.php';
 
 function lingora(): Lingora_Plugin {
 	return Lingora_Plugin::instance();

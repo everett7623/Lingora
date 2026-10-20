@@ -8,16 +8,18 @@ Production has no asset build and no runtime dependency manager. PHP, CSS, and J
 
 ## Source layout
 
-- `lingora.php` is the plugin entry point.
-- `includes/class-plugin.php` manually requires and constructs every service.
-- `includes/class-text.php` provides UTF-8 length/substr fallbacks when `mbstring` is unavailable.
-- `includes/class-content.php` is the shared public-content boundary.
-- `includes/class-db.php` owns the four custom tables, idempotent schema migrations, and the request-level lookup memo (cleared on every write).
-- `includes/class-translator.php` owns dictionary lookup, the optional synchronous on-the-fly path, queue claims, retries, and AI consent checks.
-- `includes/class-page-cache.php` owns the translated page cache and its global version token.
-- `includes/class-scanner.php` owns the resumable public-post scanner.
-- `includes/class-rewrite.php` owns language detection and URL conversion.
-- `admin/` contains the five-page admin shell; `public/` contains the editor, switcher, and frontend styles.
+- `lingora.php` is the plugin entry point; it only loads `src/bootstrap.php`.
+- `src/bootstrap.php` explicitly requires every runtime class in dependency order (no autoloader). `Lingora_Sitemap` still loads `src/Routing/class-sitemaps-provider.php` on demand because it extends a core sitemap class.
+- `src/` groups the classes by responsibility: `Core`, `Support`, `Admin`, `AI`, `Translation`, `Language`, `Routing`, `Frontend`, `Rest`, and `Integration`. Class names are unchanged (`Lingora_*`, one `class-*.php` file each).
+- `src/Core/class-plugin.php` constructs every service.
+- `src/Support/class-text.php` provides UTF-8 length/substr fallbacks when `mbstring` is unavailable.
+- `src/Support/class-content.php` is the shared public-content boundary.
+- `src/Core/class-db.php` owns the four custom tables, idempotent schema migrations, and the request-level lookup memo (cleared on every write).
+- `src/Translation/class-translator.php` owns dictionary lookup, the optional synchronous on-the-fly path, queue claims, retries, and AI consent checks.
+- `src/Frontend/class-page-cache.php` owns the translated page cache and its global version token.
+- `src/Translation/class-scanner.php` owns the resumable public-post scanner.
+- `src/Routing/class-rewrite.php` owns language detection and URL conversion.
+- `src/Admin/class-admin.php` and `templates/admin/` contain the five-page admin shell; `assets/` contains the admin, editor, and switcher scripts, the frontend styles (`assets/css/frontend-<version>.css`), and the bundled `assets/vendor/flag-icons/` SVGs.
 
 The plugin does not duplicate posts. `{prefix}lingora_strings` stores original text keyed by `hash + context`; `{prefix}lingora_translations` stores per-language `auto` or `human` rows; `{prefix}lingora_queue` stores token-claimed background work; `{prefix}lingora_pages` stores compressed finished HTML of target-language pages, one row per URL, language and device. Do not change the hash algorithm without a migration.
 
@@ -45,10 +47,10 @@ Scanner state is persisted in `lingora_scan_state`, bounded to 20 posts per cron
 Native checks:
 
 ```sh
-php -l includes/class-xxx.php
-node --check admin/js/admin.js
-node --check public/js/editor.js
-node --check public/js/switcher.js
+php -l src/Module/class-xxx.php
+node --check assets/js/admin.js
+node --check assets/js/editor.js
+node --check assets/js/switcher.js
 python tools/release.py --check
 ```
 

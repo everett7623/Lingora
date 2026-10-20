@@ -52,7 +52,7 @@ $page = sanitize_key( $_GET['page'] ?? 'lingora' ); // phpcs:ignore WordPress.Se
 				<div id="lingora-toast" class="lingora-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 				<div id="lingora-live-status" class="screen-reader-text" role="status" aria-live="polite" aria-atomic="true"></div>
 			<?php
-			$file = LINGORA_PATH . 'admin/views/' . $view . '.php';
+			$file = LINGORA_PATH . 'templates/admin/' . $view . '.php';
 			if ( is_readable( $file ) ) {
 				include $file;
 			}

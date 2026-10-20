@@ -32,7 +32,7 @@ class Lingora_Sitemap {
 		if ( ! function_exists( 'wp_register_sitemap_provider' ) || ! class_exists( 'WP_Sitemaps_Provider' ) ) {
 			return;
 		}
-		require_once LINGORA_PATH . 'includes/class-sitemaps-provider.php';
+		require_once LINGORA_PATH . 'src/Routing/class-sitemaps-provider.php';
 		wp_register_sitemap_provider( 'lingora', new Lingora_Sitemaps_Provider( $this->languages, $this->rewrite ) );
 	}
 

@@ -53,8 +53,8 @@ class Lingora_Admin {
 		if ( ! str_contains( $hook, 'lingora' ) ) {
 			return;
 		}
-		wp_enqueue_style( 'lingora-admin', LINGORA_URL . 'admin/css/admin.css', array(), LINGORA_VERSION );
-		wp_enqueue_script( 'lingora-admin', LINGORA_URL . 'admin/js/admin.js', array( 'wp-i18n' ), LINGORA_VERSION, true );
+		wp_enqueue_style( 'lingora-admin', LINGORA_URL . 'assets/css/admin.css', array(), LINGORA_VERSION );
+		wp_enqueue_script( 'lingora-admin', LINGORA_URL . 'assets/js/admin.js', array( 'wp-i18n' ), LINGORA_VERSION, true );
 		wp_set_script_translations( 'lingora-admin', 'lingora', LINGORA_PATH . 'languages' );
 		$flag_urls = array();
 		foreach ( array_merge( Lingora_Languages::catalog(), $this->options->languages() ) as $language ) {
@@ -90,6 +90,6 @@ class Lingora_Admin {
 		$providers = $this->providers->public_list();
 		$catalog   = Lingora_Languages::catalog();
 		$connected = $this->options->has_ai_credential();
-		include LINGORA_PATH . 'admin/views/shell.php';
+		include LINGORA_PATH . 'templates/admin/shell.php';
 	}
 }
