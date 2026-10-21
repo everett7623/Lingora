@@ -41,9 +41,16 @@ for directory in ('src', 'templates', 'assets', 'languages'):
                 raise SystemExit(f'Unexpected runtime file: {file.relative_to(ROOT)}')
             paths.append(file)
 manifest = []
-for file in sorted(set(paths)):
+contents = {}
+# 文本统一为 LF，使发布包只取决于提交内容，不受 core.autocrlf 或编辑器换行符影响；二进制原样打包
+text_suffixes = {'.php', '.css', '.js', '.svg', '.po', '.pot', '.json', '.txt'}
+# 按 POSIX 路径字符串排序：Windows 的 Path 比较不区分大小写，条目顺序会随构建系统变化
+for file in sorted(set(paths), key=lambda path: path.relative_to(ROOT).as_posix()):
     relative = file.relative_to(ROOT).as_posix()
     data = file.read_bytes()
+    if file.suffix.lower() in text_suffixes or file.name == 'LICENSE':
+        data = data.replace(b'\r\n', b'\n')
+    contents['lingora/' + relative] = data
     manifest.append({'path': 'lingora/' + relative, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()})
     if file.suffix == '.php' and b'\xef\xbb\xbf' == data[:3]:
         raise SystemExit(f'PHP BOM can corrupt output: {relative}')
@@ -65,7 +72,9 @@ else:
             info = zipfile.ZipInfo(item['path'], date_time=(2026, 1, 1, 0, 0, 0))
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = 0o100644 << 16
-            archive.writestr(info, (ROOT / item['path'][len('lingora/'):]).read_bytes())
+            # 固定声明 Unix 主机：上面的权限位才会被解压工具采用，且头部不随构建系统变化（Windows 默认 0）
+            info.create_system = 3
+            archive.writestr(info, contents[item['path']])
     with zipfile.ZipFile(output) as archive:
         if archive.testzip() is not None or archive.namelist() != [item['path'] for item in manifest]:
             raise SystemExit('ZIP verification failed')
@@ -73,5 +82,6 @@ else:
     alias = output.with_name('lingora.zip')
     alias.write_bytes(output.read_bytes())
     report = {'version': version, 'artifact': output.name, 'sha256': hashlib.sha256(output.read_bytes()).hexdigest(), 'alias': alias.name, 'files': manifest}
-    output.with_suffix('.manifest.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
+    # 按字节写出：文本模式在 Windows 上会把换行写成 CRLF
+    output.with_suffix('.manifest.json').write_bytes((json.dumps(report, indent=2) + '\n').encode('utf-8'))
     print(json.dumps({'artifact': str(output), 'version': version, 'files': len(manifest), 'sha256': report['sha256']}, indent=2))

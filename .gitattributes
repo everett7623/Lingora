@@ -1,0 +1,7 @@
+# 统一使用 LF；tools/release.py 打包时同样把文本归一化为 LF
+* text=auto eol=lf
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.mo binary
