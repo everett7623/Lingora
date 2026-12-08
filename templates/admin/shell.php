@@ -49,14 +49,14 @@ $page = sanitize_key( $_GET['page'] ?? 'lingora' ); // phpcs:ignore WordPress.Se
 			</div>
 		</aside>
 		<main class="lingora-main">
-				<div id="lingora-toast" class="lingora-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
-				<div id="lingora-live-status" class="screen-reader-text" role="status" aria-live="polite" aria-atomic="true"></div>
+			<div id="lingora-live-status" class="screen-reader-text" role="status" aria-live="polite" aria-atomic="true"></div>
 			<?php
 			$file = LINGORA_PATH . 'templates/admin/' . $view . '.php';
 			if ( is_readable( $file ) ) {
 				include $file;
 			}
 			?>
+			<div id="lingora-toast" class="lingora-toast" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 		</main>
 	</div>
 </div>

@@ -39,8 +39,8 @@ add_filter( 'pre_http_request', static function ( $preempt, $args, $url ) {
 	}
 	$body = json_decode( (string) ( $args['body'] ?? '{}' ), true );
 	$messages = $body['messages'] ?? array();
-	$text = '';
-	$system = (string) ( $body['system'] ?? '' );
+	$text = is_string( $body['input'] ?? null ) ? (string) $body['input'] : '';
+	$system = (string) ( $body['system'] ?? ( $body['instructions'] ?? '' ) );
 	foreach ( $messages as $message ) {
 		if ( 'user' === ( $message['role'] ?? '' ) ) {
 			$text = (string) $message['content'];
@@ -50,9 +50,19 @@ add_filter( 'pre_http_request', static function ( $preempt, $args, $url ) {
 	}
 	$translated = '[fixture] ' . $text;
 	if ( str_contains( $system, 'JSON array' ) ) {
+		$decoded = json_decode( $text, true );
+		$items   = is_array( $decoded ) && array_values( $decoded ) === $decoded ? $decoded : explode( "\n", $text );
 		$translated = wp_json_encode( array_map( static function ( $line ) {
-			return '[fixture] ' . preg_replace( '/^\d+\.\s*/', '', $line );
-		}, explode( "\n", $text ) ) );
+			return '[fixture] ' . preg_replace( '/^\d+\.\s*/', '', (string) $line );
+		}, $items ), JSON_UNESCAPED_UNICODE );
+	}
+	if ( str_ends_with( $path, '/responses' ) ) {
+		return lingora_fixture_json( array(
+			'output' => array(
+				array( 'type' => 'reasoning', 'content' => array( array( 'type' => 'reasoning_text', 'text' => 'ignored thought' ) ) ),
+				array( 'type' => 'message', 'content' => array( array( 'type' => 'output_text', 'text' => $translated ) ) ),
+			),
+		) );
 	}
 	return lingora_fixture_json( str_ends_with( $path, '/messages' )
 		? array( 'content' => array( array( 'type' => 'text', 'text' => $translated ) ) )

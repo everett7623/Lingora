@@ -12,12 +12,12 @@
 }
 
 .lingora-wrap {
-  margin: 12px 20px 20px 0;
+  margin: 12px 14px 20px 0;
 }
 
 .lingora-app {
   display: grid;
-  grid-template-columns: 248px minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
   min-height: calc(100vh - 52px);
   background: var(--lingora-canvas);
   color: var(--lingora-ink);
@@ -31,7 +31,7 @@
 .lingora-sidebar {
   display: flex;
   flex-direction: column;
-  padding: 28px 22px 22px;
+  padding: 22px 14px 18px;
   border-right: 1px solid var(--lingora-line);
   background: #fafcfb;
 }
@@ -71,7 +71,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
-  margin-top: 42px;
+  margin-top: 28px;
 }
 
 .lingora-nav a {
@@ -114,7 +114,7 @@
 
 .lingora-main {
   position: relative;
-  padding: 36px 40px 48px;
+  padding: 26px 28px 40px;
 }
 
 .lingora-hero {
@@ -288,9 +288,30 @@
   padding: 9px 12px;
   border: 1px solid var(--lingora-line);
   border-radius: 10px;
-  background: #fff;
+  background-color: #fff;
   color: var(--lingora-ink);
   box-shadow: none;
+}
+
+.wp-core-ui .lingora-app select,
+.wp-core-ui .lingora-app select:disabled,
+.wp-core-ui .lingora-app select.disabled,
+.lingora-app select,
+.lingora-app select:disabled,
+.lingora-app select.disabled {
+  background-repeat: no-repeat !important;
+  background-position: right 10px center !important;
+  background-size: 16px 16px !important;
+  padding-right: 32px;
+}
+
+.wp-core-ui .lingora-app select:disabled,
+.wp-core-ui .lingora-app select.disabled,
+.lingora-app select:disabled,
+.lingora-app select.disabled {
+  background-color: #f6f7f7;
+  color: var(--lingora-muted);
+  opacity: 0.72;
 }
 
 .lingora-app select:focus,
@@ -594,12 +615,34 @@
   font-weight: 600;
 }
 
+.lingora-table--strings {
+  table-layout: fixed;
+}
+
+.lingora-table--strings th:nth-child(1) {
+  width: 38%;
+}
+
+.lingora-table--strings th:nth-child(2) {
+  width: 40%;
+}
+
+.lingora-table--strings th:nth-child(3) {
+  width: 72px;
+  white-space: nowrap;
+}
+
+.lingora-table--strings th:nth-child(4) {
+  width: 136px;
+  white-space: nowrap;
+}
+
 .lingora-table--strings td {
   padding: 14px 10px;
 }
 
 .lingora-original {
-  max-width: 28rem;
+  overflow-wrap: anywhere;
   word-break: break-word;
 }
 
@@ -655,14 +698,20 @@
 
 .lingora-status {
   white-space: nowrap;
-  width: 1%;
 }
 
 .lingora-row-actions {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  align-items: center;
   gap: 6px;
-  width: 1%;
+  white-space: nowrap;
+}
+
+.lingora-row-actions .lingora-btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+  padding: 0 10px;
 }
 
 .lingora-empty {
@@ -700,6 +749,30 @@
 
 .lingora-toast.is-error {
   background: var(--lingora-danger);
+}
+
+.lingora-feedback {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px solid #9adbc8;
+  border-radius: 10px;
+  background: var(--lingora-brand-soft);
+  color: var(--lingora-brand-strong);
+  font-size: 13px;
+  font-weight: 500;
+  word-break: break-word;
+}
+
+.lingora-feedback.is-pending {
+  border-color: var(--lingora-line);
+  background: var(--lingora-canvas);
+  color: var(--lingora-muted);
+}
+
+.lingora-feedback.is-error {
+  border-color: #f4b8b4;
+  background: #fef3f2;
+  color: var(--lingora-danger);
 }
 
 .lingora-app button:focus-visible,
@@ -783,6 +856,7 @@
   .lingora-table {
     display: block;
     overflow-x: auto;
+    table-layout: auto;
   }
   .lingora-table th:nth-child(2),
   .lingora-table td:nth-child(2) {

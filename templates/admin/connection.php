@@ -111,6 +111,7 @@ $ai = $settings['ai'];
 		<button type="button" class="lingora-btn lingora-btn--primary" id="lingora-test" <?php disabled( empty( $settings['ai_consent'] ) ); ?>><?php esc_html_e( '测试翻译 hello', 'lingora' ); ?></button>
 		<button type="button" class="lingora-btn" id="lingora-save-ai"><?php esc_html_e( '保存', 'lingora' ); ?></button>
 	</div>
+	<div id="lingora-connection-feedback" class="lingora-feedback" role="status" aria-live="polite" hidden></div>
 </section>
 
 <script type="application/json" id="lingora-providers-json"><?php echo wp_json_encode( $providers ); ?></script>

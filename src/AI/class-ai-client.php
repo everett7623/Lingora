@@ -65,11 +65,13 @@ class Lingora_Ai_Client {
 		$this->require_consent();
 		$this->require_text_settings( $settings );
 		$provider = $this->providers->get( (string) $settings['provider_id'] );
+		$protocol = $this->effective_protocol( $provider, $settings );
 		$label    = $target_label !== '' ? $target_label : $target_lang;
-		$prompt   = $system !== '' ? $system : $this->translator_prompt( $label );
-		$body     = $this->chat_body( $provider, $settings, $prompt, $text );
-		$data     = $this->post_json( $this->provider_url( $settings, (string) $provider['chat_path'] ), $settings, $body, $timeout > 0 ? $timeout : self::TIMEOUT_TEXT );
-		$content  = $this->translation_from_response( $data, (string) $provider['chat_protocol'] );
+		$prompt   = $system !== '' ? $system : $this->translator_prompt( $target_lang, $label );
+		$body     = $this->chat_body( $protocol, $settings, $prompt, $text );
+		$path     = 'openai-responses' === $protocol ? 'v1/responses' : (string) $provider['chat_path'];
+		$data     = $this->post_json( $this->provider_url( $settings, $path ), $settings, $body, $timeout > 0 ? $timeout : self::TIMEOUT_TEXT );
+		$content  = $this->translation_from_response( $data, $protocol );
 		if ( '' === $content ) {
 			throw new RuntimeException( __( '模型没有返回可识别的译文', 'lingora' ) );
 		}
@@ -100,27 +102,30 @@ class Lingora_Ai_Client {
 			return array( $this->translate_text( $texts[0], $target_lang, $target_label, '', $timeout ) );
 		}
 
+		$texts  = array_values( $texts );
 		$label  = $target_label !== '' ? $target_label : $target_lang;
-		$system = 'You are a professional WordPress website translator. Translate each numbered string into ' . $label . '. '
-			. 'Return a JSON array of strings in the same order, with no markdown. '
+		$system = 'You are a professional WordPress website translator. '
+			. $this->language_instruction( $target_lang, $label ) . ' '
+			. 'The user message is a JSON array of strings. Translate each string in order and return ONLY a JSON array of translated strings with the exact same length and order. '
+			. 'Do NOT add numbering prefixes (such as "1. ", "2. "), labels, markdown code fences, or explanations. '
 			. 'Preserve HTML tags, shortcodes, placeholders (%s, %d, {name}), brand names, numbers, and line breaks. '
-			. 'Keep the tone of website UI copy. If a string is already in the target language, return it unchanged.';
-		$payload = array();
-		foreach ( $texts as $i => $text ) {
-			$payload[] = ( $i + 1 ) . '. ' . $text;
+			. 'Keep the tone natural for website pages and UI copy.';
+		$payload = wp_json_encode( $texts, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+		if ( ! is_string( $payload ) ) {
+			throw new RuntimeException( __( '批量翻译请求编码失败', 'lingora' ) );
 		}
 
 		try {
-			$raw  = $this->translate_text( implode( "\n", $payload ), $target_lang, $target_label, $system, $timeout );
+			$raw  = $this->translate_text( $payload, $target_lang, $target_label, $system, $timeout );
 			$json = $this->extract_json_array( $raw );
 			if ( is_array( $json ) && count( $json ) === count( $texts ) ) {
 				$out = array();
-				foreach ( $json as $item ) {
+				foreach ( $json as $index => $item ) {
 					if ( ! is_string( $item ) ) {
 						$out = null;
 						break;
 					}
-					$out[] = $item;
+					$out[] = $this->strip_leaked_index( $item, $texts[ $index ], $index + 1 );
 				}
 				if ( is_array( $out ) ) {
 					return $out;
@@ -277,28 +282,61 @@ class Lingora_Ai_Client {
 		}
 	}
 
-	private function translator_prompt( string $target ): string {
-		return 'You are a WordPress website translator. Translate the user\'s message into ' . $target . '. '
+	private function translator_prompt( string $target_lang, string $target ): string {
+		return 'You are a WordPress website translator. '
+			. $this->language_instruction( $target_lang, $target ) . ' '
 			. 'Return only the translation, with no quotes, labels, or explanation. '
-			. 'If the text is already in the target language, return it unchanged. '
 			. 'Preserve HTML, shortcodes, placeholders, brand names, numbers, and line breaks. '
 			. 'Use natural phrasing for website pages and UI copy.';
+	}
+
+	private function language_instruction( string $target_lang, string $label ): string {
+		$code = strtolower( trim( $target_lang ) );
+		if ( in_array( $code, array( 'zh-tw', 'zh-hant', 'zh-hk' ), true ) ) {
+			return 'Target language: Traditional Chinese (' . $label . ', ' . $target_lang . '). '
+				. 'You MUST convert ALL Simplified Chinese characters into standard Traditional Chinese characters and natural local phrasing. '
+				. 'Simplified Chinese is NOT the target language — never leave Simplified Chinese unchanged.';
+		}
+		if ( in_array( $code, array( 'zh', 'zh-cn', 'zh-hans' ), true ) ) {
+			return 'Target language: Simplified Chinese (' . $label . ', ' . $target_lang . '). '
+				. 'Convert any Traditional Chinese characters into standard Simplified Chinese; do not leave Traditional Chinese unchanged.';
+		}
+		return 'Target language: ' . $label . ' (' . $target_lang . '). If a string is already in ' . $label . ', return it unchanged.';
 	}
 
 	/**
 	 * @param array<string, mixed> $provider
 	 * @param array<string, mixed> $settings
+	 */
+	private function effective_protocol( array $provider, array $settings ): string {
+		$base = strtolower( rtrim( trim( (string) ( $settings['base_url'] ?? '' ) ), '/' ) );
+		if ( str_ends_with( $base, '/responses' ) ) {
+			return 'openai-responses';
+		}
+		return (string) ( $provider['chat_protocol'] ?? 'openai-chat' );
+	}
+
+	/**
+	 * @param array<string, mixed> $settings
 	 * @return array<string, mixed>
 	 */
-	private function chat_body( array $provider, array $settings, string $system, string $text ): array {
+	private function chat_body( string $protocol, array $settings, string $system, string $text ): array {
 		$model = trim( (string) $settings['model'] );
-		if ( 'anthropic-messages' === $provider['chat_protocol'] ) {
+		if ( 'anthropic-messages' === $protocol ) {
 			return array(
 				'model'      => $model,
-				'max_tokens' => 4096,
+				'max_tokens' => 8192,
 				'system'     => $system,
 				'messages'   => array( array( 'role' => 'user', 'content' => $text ) ),
 				'stream'     => false,
+			);
+		}
+		if ( 'openai-responses' === $protocol ) {
+			return array(
+				'model'        => $model,
+				'instructions' => $system,
+				'input'        => $text,
+				'store'        => false,
 			);
 		}
 		return array(
@@ -317,10 +355,12 @@ class Lingora_Ai_Client {
 	private function provider_url( array $settings, string $path ): string {
 		$provider = $this->providers->get( (string) $settings['provider_id'] );
 		$base     = rtrim( trim( (string) $settings['base_url'] ), '/' );
-		if ( $path !== (string) $provider['chat_path'] ) {
-			$chat_suffix = '/' . trim( (string) $provider['chat_path'], '/' );
-			if ( str_ends_with( strtolower( $base ), strtolower( $chat_suffix ) ) ) {
-				$base = substr( $base, 0, -strlen( $chat_suffix ) );
+		if ( $path !== (string) $provider['chat_path'] && 'v1/responses' !== $path ) {
+			foreach ( array( '/' . trim( (string) $provider['chat_path'], '/' ), '/v1/responses', '/responses' ) as $suffix ) {
+				if ( str_ends_with( strtolower( $base ), strtolower( $suffix ) ) ) {
+					$base = substr( $base, 0, -strlen( $suffix ) );
+					break;
+				}
 			}
 		}
 		return $this->join_url( $base, $path );
@@ -552,12 +592,38 @@ class Lingora_Ai_Client {
 		if ( 'anthropic-messages' === $protocol ) {
 			return $this->content_text( $data['content'] ?? null );
 		}
+		if ( 'openai-responses' === $protocol ) {
+			if ( isset( $data['output_text'] ) && is_string( $data['output_text'] ) && '' !== trim( $data['output_text'] ) ) {
+				return trim( $data['output_text'] );
+			}
+			return $this->responses_output_text( $data['output'] ?? null );
+		}
 		$choice = $data['choices'][0]['message']['content'] ?? null;
 		$text   = $this->content_text( $choice );
 		if ( '' === $text && isset( $data['output_text'] ) && is_string( $data['output_text'] ) ) {
 			return trim( $data['output_text'] );
 		}
+		if ( '' === $text && isset( $data['output'] ) ) {
+			return $this->responses_output_text( $data['output'] );
+		}
 		return $text;
+	}
+
+	private function responses_output_text( mixed $output ): string {
+		if ( ! is_array( $output ) ) {
+			return '';
+		}
+		$parts = array();
+		foreach ( $output as $item ) {
+			if ( ! is_array( $item ) || in_array( (string) ( $item['type'] ?? '' ), array( 'reasoning', 'thinking' ), true ) ) {
+				continue;
+			}
+			$text = $this->content_text( $item['content'] ?? ( $item['text'] ?? null ) );
+			if ( '' !== $text ) {
+				$parts[] = $text;
+			}
+		}
+		return trim( implode( "\n", $parts ) );
 	}
 
 	private function content_text( mixed $value ): string {
@@ -574,6 +640,9 @@ class Lingora_Ai_Client {
 				continue;
 			}
 			if ( is_array( $part ) ) {
+				if ( in_array( (string) ( $part['type'] ?? '' ), array( 'thinking', 'reasoning', 'redacted_thinking' ), true ) ) {
+					continue;
+				}
 				if ( isset( $part['text'] ) && is_string( $part['text'] ) ) {
 					$parts[] = $part['text'];
 				} elseif ( isset( $part['content'] ) && is_string( $part['content'] ) ) {
@@ -603,8 +672,40 @@ class Lingora_Ai_Client {
 	 * @return list<mixed>|null
 	 */
 	private function extract_json_array( string $raw ): ?array {
-		$raw = preg_replace( '/^```(?:json)?\s*|\s*```$/i', '', trim( $raw ) ) ?? '';
-		$decoded = json_decode( $raw, true );
-		return is_array( $decoded ) && array_values( $decoded ) === $decoded ? $decoded : null;
+		$clean   = preg_replace( '/^```(?:json)?\s*|\s*```$/i', '', trim( $raw ) ) ?? '';
+		$decoded = json_decode( $clean, true );
+		if ( is_array( $decoded ) ) {
+			if ( array_values( $decoded ) === $decoded ) {
+				return $decoded;
+			}
+			foreach ( array( 'translations', 'items', 'results', 'data' ) as $key ) {
+				if ( isset( $decoded[ $key ] ) && is_array( $decoded[ $key ] ) && array_values( $decoded[ $key ] ) === $decoded[ $key ] ) {
+					return $decoded[ $key ];
+				}
+			}
+		}
+		$start = strpos( $clean, '[' );
+		$end   = strrpos( $clean, ']' );
+		if ( false !== $start && false !== $end && $end > $start ) {
+			$slice = json_decode( substr( $clean, $start, $end - $start + 1 ), true );
+			if ( is_array( $slice ) && array_values( $slice ) === $slice ) {
+				return $slice;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * 兜底防序号污染：当原文不以 "N. " 开头、但模型仍擅自加上 "N. " 前缀时剥离该前缀。
+	 */
+	private function strip_leaked_index( string $translated, string $original, int $index ): string {
+		$pattern = '/^\s*' . $index . '\.\s+/u';
+		if ( 1 === preg_match( $pattern, $original ) ) {
+			return $translated;
+		}
+		if ( 1 === preg_match( $pattern, $translated ) ) {
+			return preg_replace( $pattern, '', $translated, 1 ) ?? $translated;
+		}
+		return $translated;
 	}
 }

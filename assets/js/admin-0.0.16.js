@@ -84,9 +84,22 @@
     const loadModelsBtn = document.getElementById('lingora-load-models');
     const testBtn = document.getElementById('lingora-test');
     const saveBtn = document.getElementById('lingora-save-ai');
+    const feedbackEl = document.getElementById('lingora-connection-feedback');
     let remoteModels = [];
     let keepManual = false;
     let busy = false;
+
+    function showFeedback(message, state) {
+      if (!feedbackEl) {
+        toast(message, state === 'error');
+        return;
+      }
+      feedbackEl.hidden = !message;
+      feedbackEl.textContent = message || '';
+      feedbackEl.classList.toggle('is-error', state === 'error');
+      feedbackEl.classList.toggle('is-pending', state === 'pending');
+      if (liveEl && message) liveEl.textContent = message;
+    }
 
     function authority(value) {
       try { return new URL(value).origin; } catch (err) { return value.trim(); }
@@ -259,23 +272,28 @@
       busy = true;
       form.setAttribute('aria-busy', 'true');
       form.querySelectorAll('input, select, button').forEach(function (el) { el.disabled = true; });
+      showFeedback(
+        action === 'settings' ? __('正在保存设置…', 'lingora')
+          : (action === 'models' ? __('正在读取接口模型…', 'lingora') : __('正在测试连接…', 'lingora')),
+        'pending'
+      );
       try {
         const data = await api(action, { method: 'POST', body: JSON.stringify(body) });
         if (action === 'settings') {
           applyConnection(data);
-          toast(__('已保存', 'lingora'));
+          showFeedback(__('已保存', 'lingora'), 'ok');
         } else if (action === 'models') {
           requireOk(data);
           if (!Array.isArray(data.models) || !data.models.every(function (model) { return typeof model === 'string'; })) throw invalidResponse();
           remoteModels = data.models;
-          toast(sprintf(__('已读取 %d 个模型', 'lingora'), remoteModels.length));
+          showFeedback(sprintf(__('已读取 %d 个模型', 'lingora'), remoteModels.length), 'ok');
         } else {
           requireOk(data);
           if (typeof data.text !== 'string') throw invalidResponse();
-          toast(sprintf(__('连接成功：%s', 'lingora'), data.text));
+          showFeedback(sprintf(__('连接成功：%s', 'lingora'), data.text), 'ok');
         }
       } catch (err) {
-        toast(err.message, true);
+        showFeedback(err.message, 'error');
       } finally {
         busy = false;
         form.setAttribute('aria-busy', 'false');

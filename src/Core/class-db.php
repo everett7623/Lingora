@@ -743,4 +743,68 @@ class Lingora_Db {
 		);
 		return $rows ?: array();
 	}
+
+	/**
+	 * 0.0.12 一次性清理旧版批量翻译留下的两类脏自动译文（绝不碰 human 译文）：
+	 * 1. 原文无编号前缀，但译文被误注入 "1. " / "4. " 等序号前缀；
+	 * 2. 繁体目标语言下译文与含常见简体字的原文完全一致（被误判为“已是目标语言”原样返回）。
+	 */
+	public static function cleanup_corrupted_auto_translations(): int {
+		if ( '0.0.12' === get_option( 'lingora_cleanup_version' ) ) {
+			return 0;
+		}
+		global $wpdb;
+		$strings = self::strings_table();
+		$trans   = self::translations_table();
+		$bad_ids = array();
+		$last_id = 0;
+		$zh_hant = array( 'zh-tw', 'zh-hant', 'zh-hk' );
+		$simp_re = '/[们这个为与对从进过还没说会时间实现网络节点套餐价格订阅购买设备线路连接测速评测机场优惠码导航教程关于问题结论范围记录协议服务调整账户确认注册后台阅读页面]/u';
+
+		while ( true ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT t.id, t.language, t.translated, s.original
+					FROM %i t
+					INNER JOIN %i s ON s.id = t.string_id
+					WHERE t.status = 'auto' AND t.id > %d
+					ORDER BY t.id ASC
+					LIMIT 500",
+					$trans,
+					$strings,
+					$last_id
+				)
+			);
+			if ( ! $rows ) {
+				break;
+			}
+			foreach ( $rows as $row ) {
+				$id         = (int) $row->id;
+				$last_id    = $id;
+				$original   = (string) $row->original;
+				$translated = (string) $row->translated;
+				$lang       = strtolower( (string) $row->language );
+				$leaked_idx = 1 === preg_match( '/^\s*\d{1,2}\.\s+/u', $translated ) && 1 !== preg_match( '/^\s*\d{1,2}\.\s+/u', $original );
+				$untrans_tw = in_array( $lang, $zh_hant, true ) && trim( $translated ) === trim( $original ) && 1 === preg_match( $simp_re, $original );
+				if ( $leaked_idx || $untrans_tw ) {
+					$bad_ids[] = $id;
+				}
+			}
+		}
+
+		$deleted = 0;
+		foreach ( array_chunk( $bad_ids, 200 ) as $chunk ) {
+			$placeholders = implode( ',', array_fill( 0, count( $chunk ), '%d' ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The IN clause contains generated %d placeholders only.
+			$count = $wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE status = 'auto' AND id IN ({$placeholders})", array_merge( array( $trans ), $chunk ) ) );
+			if ( is_int( $count ) && $count > 0 ) {
+				$deleted += $count;
+			}
+		}
+		if ( $deleted > 0 ) {
+			Lingora_Page_Cache::invalidate();
+		}
+		update_option( 'lingora_cleanup_version', '0.0.12', false );
+		return $deleted;
+	}
 }

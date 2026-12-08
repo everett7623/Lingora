@@ -53,8 +53,12 @@ class Lingora_Admin {
 		if ( ! str_contains( $hook, 'lingora' ) ) {
 			return;
 		}
-		wp_enqueue_style( 'lingora-admin', LINGORA_URL . 'assets/css/admin.css', array(), LINGORA_VERSION );
-		wp_enqueue_script( 'lingora-admin', LINGORA_URL . 'assets/js/admin.js', array( 'wp-i18n' ), LINGORA_VERSION, true );
+		wp_enqueue_style( 'lingora-admin', LINGORA_URL . 'assets/css/admin-' . LINGORA_VERSION . '.css', array( 'forms' ), LINGORA_VERSION );
+		wp_add_inline_style(
+			'lingora-admin',
+			'.wp-core-ui .lingora-app select,.wp-core-ui .lingora-app select:disabled,.wp-core-ui .lingora-app select.disabled{background-repeat:no-repeat!important;background-position:right 10px center!important;background-size:16px 16px!important;padding-right:32px;}'
+		);
+		wp_enqueue_script( 'lingora-admin', LINGORA_URL . 'assets/js/admin-' . LINGORA_VERSION . '.js', array( 'wp-i18n' ), LINGORA_VERSION, true );
 		wp_set_script_translations( 'lingora-admin', 'lingora', LINGORA_PATH . 'languages' );
 		$flag_urls = array();
 		foreach ( array_merge( Lingora_Languages::catalog(), $this->options->languages() ) as $language ) {

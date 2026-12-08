@@ -84,6 +84,7 @@ final class Lingora_Plugin {
 		load_plugin_textdomain( 'lingora', false, dirname( LINGORA_BASENAME ) . '/languages' );
 		Lingora_Options::seed();
 		Lingora_Db::install();
+		Lingora_Db::cleanup_corrupted_auto_translations();
 		add_action( 'admin_notices', array( $this, 'runtime_notice' ) );
 		add_action( 'admin_init', array( $this, 'privacy_policy' ) );
 

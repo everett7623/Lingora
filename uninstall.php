@@ -32,6 +32,7 @@ delete_option( 'lingora_ai_version' );
 delete_option( 'lingora_scan_state' );
 delete_option( 'lingora_perf_version' );
 delete_option( 'lingora_cache_version' );
+delete_option( 'lingora_cleanup_version' );
 
 wp_clear_scheduled_hook( 'lingora_process_queue' );
 wp_clear_scheduled_hook( 'lingora_scan_published' );

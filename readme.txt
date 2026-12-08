@@ -4,7 +4,7 @@ Tags: translation, multilingual, ai, language, i18n
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.0.11
+Stable tag: 0.0.16
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -39,13 +39,14 @@ Draft, private, password-protected, authenticated, admin, REST, AJAX, preview, f
 
 Lingora contacts an AI provider only after an administrator explicitly checks the consent box on the AI Connection screen. When enabled, the selected provider receives public page text, selected attributes, optional public post slugs, the target language, the requested model, and translation instructions. Requests can happen when an administrator tests the connection, reads model names, requests a manual translation, fills missing strings, or enables automatic/background translation. Lingora does not intentionally send drafts, private/password-protected content, administrator pages, authenticated output, or account/cart/checkout pages.
 
-AI providers may charge separately and may process or retain submitted content under their own terms. Review the provider's current terms and privacy policy before enabling it. Dots AI, Sub2API, and custom gateways are administrator-selected services without project-verified legal URLs in this release; confirm their policies before use.
+AI providers may charge separately and may process or retain submitted content under their own terms. Review the provider's current terms and privacy policy before enabling it. Qwen (DashScope), SiliconFlow, Dots AI, Sub2API, and custom gateways are administrator-selected services without project-verified legal URLs in this release; confirm their policies before use.
 
-* OpenAI: [terms](https://openai.com/policies/terms-of-use/) and [privacy](https://openai.com/policies/privacy-policy/)
+* OpenAI (Chat Completions & Responses API): [terms](https://openai.com/policies/terms-of-use/) and [privacy](https://openai.com/policies/privacy-policy/)
 * Anthropic: [terms](https://www.anthropic.com/legal/commercial-terms) and [privacy](https://www.anthropic.com/legal/privacy)
 * DeepSeek: [terms](https://cdn.deepseek.com/policies/zh-CN/deepseek-terms-of-use.html) and [privacy](https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html)
 * Google Gemini API: [terms](https://ai.google.dev/gemini-api/terms) and [privacy](https://policies.google.com/privacy)
 * xAI: [terms](https://x.ai/legal/terms-of-service-enterprise) and [privacy](https://x.ai/legal/privacy-policy)
+* OpenRouter: [terms](https://openrouter.ai/terms) and [privacy](https://openrouter.ai/privacy)
 
 Translation data, source strings, queue state, cached anonymous translated pages, and provider settings are stored in WordPress. API keys are masked in REST responses. The optional `lingora_lang` cookie stores the selected language for 30 days. Uninstalling removes Lingora tables, options, credentials, and scheduled jobs; deactivation keeps settings and translations.
 
@@ -75,6 +76,28 @@ Check that the language is enabled, the page is public, the URL is not excluded,
 No. This release is for single-site installations.
 
 == Changelog ==
+
+= 0.0.16 =
+* Narrow the admin left sidebar (`184px`) and tighten main padding to give the right workspace more room.
+* Set fixed column proportions on the Strings table and prevent action buttons (`保存` / `AI 翻译`) from wrapping vertically.
+
+= 0.0.15 =
+* Use versioned admin CSS/JS filenames (`admin-0.0.15.css`, `admin-0.0.15.js`) so CDN/cache layers that strip `?ver=` query parameters cannot serve stale admin scripts or styles.
+* Move `#lingora-toast` to the bottom of the admin main container as well, so feedback never appears out of view at the top of the page.
+
+= 0.0.14 =
+* Enqueue admin styles after WordPress core `forms` and raise specificity (with an inline guard) so disabled `<select>` dropdowns never tile the chevron icon on any admin screen (AI Connection, Languages, Settings) even behind aggressive CSS caches.
+
+= 0.0.13 =
+* Move AI connection test, model fetch, and save feedback directly below the action buttons on the AI Connection screen.
+* Fix disabled `<select>` dropdowns tiling WordPress core's chevron background icon while requests are in flight.
+
+= 0.0.12 =
+* Switch batch translation input from numbered plain text (`1. ...`) to a strict JSON array, eliminating leaked numbering prefixes (`1. `, `2. `, `4. `) in translated text and headings, with defensive prefix stripping and resilient JSON extraction.
+* Strengthen Traditional Chinese (`zh-tw` / `zh-hant` / `zh-hk`) and Simplified Chinese (`zh`) translation prompts so Simplified Chinese text is always converted to Traditional Chinese instead of returned unchanged.
+* Add OpenAI Responses API (`/v1/responses`) protocol support (preset and automatic detection for gateway/custom `/responses` endpoints), skip reasoning/thinking blocks when reading responses, and raise Anthropic `max_tokens` to 8192.
+* Add OpenRouter, Qwen (DashScope), and SiliconFlow provider presets.
+* One-time safe upgrade cleanup removes corrupted `auto` translations with leaked numeric prefixes and untranslated Simplified Chinese `zh-tw` auto rows (never modifying `human` translations) and invalidates the page cache.
 
 = 0.0.11 =
 * Add a translated page cache for anonymous visitors, with automatic invalidation and page-cache plugin compatibility (`DONOTCACHEPAGE` while translations are pending). Visitors with cart, session, or login cookies are never served cached pages; sites can add cookie prefixes with the `lingora_page_cache_bypass_cookies` filter.
