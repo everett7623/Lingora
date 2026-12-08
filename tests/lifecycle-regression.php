@@ -19,7 +19,7 @@ $tables = $wpdb->get_col( 'SHOW TABLES' );
 foreach ( array( 'strings', 'translations', 'queue', 'pages' ) as $suffix ) {
 	$checks[ 'uninstall_drops_' . $suffix ] = ! in_array( $wpdb->prefix . 'lingora_' . $suffix, $tables, true );
 }
-foreach ( array( 'settings', 'languages', 'db_version', 'ai_version', 'ui_version', 'cron_version', 'scan_state', 'perf_version', 'cache_version' ) as $suffix ) {
+foreach ( array( 'settings', 'languages', 'db_version', 'ai_version', 'ui_version', 'cron_version', 'scan_state', 'perf_version', 'cache_version', 'cleanup_version' ) as $suffix ) {
 	$checks[ 'uninstall_deletes_' . $suffix ] = false === get_option( 'lingora_' . $suffix, false );
 }
 echo wp_json_encode( array( 'suite' => 'lifecycle', 'checks' => $checks ), JSON_PRETTY_PRINT );

@@ -4,7 +4,7 @@ Tags: translation, multilingual, ai, language, i18n
 Requires at least: 6.4
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 0.0.16
+Stable tag: 0.0.17
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -41,7 +41,7 @@ Lingora contacts an AI provider only after an administrator explicitly checks th
 
 AI providers may charge separately and may process or retain submitted content under their own terms. Review the provider's current terms and privacy policy before enabling it. Qwen (DashScope), SiliconFlow, Dots AI, Sub2API, and custom gateways are administrator-selected services without project-verified legal URLs in this release; confirm their policies before use.
 
-* OpenAI (Chat Completions & Responses API): [terms](https://openai.com/policies/terms-of-use/) and [privacy](https://openai.com/policies/privacy-policy/)
+* OpenAI (Chat Completions & Responses API): [terms](https://openai.com/policies/business-terms/) and [privacy](https://openai.com/policies/privacy-policy/)
 * Anthropic: [terms](https://www.anthropic.com/legal/commercial-terms) and [privacy](https://www.anthropic.com/legal/privacy)
 * DeepSeek: [terms](https://cdn.deepseek.com/policies/zh-CN/deepseek-terms-of-use.html) and [privacy](https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html)
 * Google Gemini API: [terms](https://ai.google.dev/gemini-api/terms) and [privacy](https://policies.google.com/privacy)
@@ -76,6 +76,12 @@ Check that the language is enabled, the page is public, the URL is not excluded,
 No. This release is for single-site installations.
 
 == Changelog ==
+
+= 0.0.17 =
+* Enforce versioned admin CSS and JS filename checks (`admin-<ver>.css`, `admin-<ver>.js`) in `tools/release.py` alongside `frontend-<ver>.css`.
+* Expand the one-time safe auto-translation cleanup character set so remaining untranslated Simplified Chinese `zh-tw` auto rows are cleared and re-translated without touching `human` translations.
+* Include all public custom post types (excluding attachments) in the multilingual sitemap provider to match slug routing and the content scanner.
+* Align OpenAI terms links, update project documentation (`README.md`, `CLAUDE.md`, `docs/release-checklist.md`, `docs/verification.md`), and extend lifecycle uninstall assertions to cover `lingora_cleanup_version`.
 
 = 0.0.16 =
 * Narrow the admin left sidebar (`184px`) and tighten main padding to give the right workspace more room.

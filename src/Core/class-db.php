@@ -745,12 +745,12 @@ class Lingora_Db {
 	}
 
 	/**
-	 * 0.0.12 一次性清理旧版批量翻译留下的两类脏自动译文（绝不碰 human 译文）：
+	 * 一次性清理旧版批量翻译留下的两类脏自动译文（绝不碰 human 译文）：
 	 * 1. 原文无编号前缀，但译文被误注入 "1. " / "4. " 等序号前缀；
 	 * 2. 繁体目标语言下译文与含常见简体字的原文完全一致（被误判为“已是目标语言”原样返回）。
 	 */
 	public static function cleanup_corrupted_auto_translations(): int {
-		if ( '0.0.12' === get_option( 'lingora_cleanup_version' ) ) {
+		if ( '0.0.17' === get_option( 'lingora_cleanup_version' ) ) {
 			return 0;
 		}
 		global $wpdb;
@@ -759,7 +759,7 @@ class Lingora_Db {
 		$bad_ids = array();
 		$last_id = 0;
 		$zh_hant = array( 'zh-tw', 'zh-hant', 'zh-hk' );
-		$simp_re = '/[们这个为与对从进过还没说会时间实现网络节点套餐价格订阅购买设备线路连接测速评测机场优惠码导航教程关于问题结论范围记录协议服务调整账户确认注册后台阅读页面]/u';
+		$simp_re = '/[们这个为与对从进过还没说会时间实现网络节点套餐价格订阅购买设备线路连接测速评测机场优惠码导航教程关于问题结论范围记录协议服务调整账户确认注册后台阅读页面创作热图评选择发动数据载续稳定书写标签类标题链简体繁转换备注显示隐藏设置语言译词库队列扫描缓存更新删除编辑保存取消搜索筛选统计概览详情说明帮助反馈联系欢迎登录退出密码权限安全隐私条款版权声明归档分享赞赏评论回复热门置顶精选专栏合集资源工具插件主题模板配置运行状态错误警告提示成功失败处理加载刷新导出导入同步检查验证测试优化升级维护]/u';
 
 		while ( true ) {
 			$rows = $wpdb->get_results(
@@ -804,7 +804,7 @@ class Lingora_Db {
 		if ( $deleted > 0 ) {
 			Lingora_Page_Cache::invalidate();
 		}
-		update_option( 'lingora_cleanup_version', '0.0.12', false );
+		update_option( 'lingora_cleanup_version', '0.0.17', false );
 		return $deleted;
 	}
 }

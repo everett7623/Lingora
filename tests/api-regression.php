@@ -101,14 +101,16 @@ lingora_api_check( str_ends_with( $resp_req['url'], '/v1/responses' ) && 'Hello 
 lingora_api_call( 'POST', 'settings', array( 'ai_consent' => true, 'ai' => $ai ) );
 $bad_num_id = lingora()->db->upsert_string( '二、套餐与价格', 'html', 'home' );
 $bad_simp_id = lingora()->db->upsert_string( '当前套餐价格与订阅说明', 'html', 'home' );
+$bad_heatmap_id = lingora()->db->upsert_string( '本月创作热力图', 'html', 'home' );
 $human_id = lingora()->db->upsert_string( '人工保留条目', 'html', 'home' );
 lingora()->db->save_translation( $bad_num_id, 'zh-tw', '4. 二、套餐与价格', 'auto' );
 lingora()->db->save_translation( $bad_simp_id, 'zh-tw', '当前套餐价格与订阅说明', 'auto' );
+lingora()->db->save_translation( $bad_heatmap_id, 'zh-tw', '本月创作热力图', 'auto' );
 lingora()->db->save_translation( $human_id, 'zh-tw', '1. 人工保留條目', 'human' );
 delete_option( 'lingora_cleanup_version' );
 $cleaned = Lingora_Db::cleanup_corrupted_auto_translations();
-$after_clean = lingora()->db->map_for_language( array( lingora()->db->hash( '二、套餐与价格' ), lingora()->db->hash( '当前套餐价格与订阅说明' ), lingora()->db->hash( '人工保留条目' ) ), 'zh-tw' );
-lingora_api_check( $cleaned >= 2 && null === $after_clean[ lingora()->db->hash( '二、套餐与价格' ) ]['translated'] && null === $after_clean[ lingora()->db->hash( '当前套餐价格与订阅说明' ) ]['translated'] && '1. 人工保留條目' === $after_clean[ lingora()->db->hash( '人工保留条目' ) ]['translated'], 'cleanup removes corrupted auto rows without touching human translations' );
+$after_clean = lingora()->db->map_for_language( array( lingora()->db->hash( '二、套餐与价格' ), lingora()->db->hash( '当前套餐价格与订阅说明' ), lingora()->db->hash( '本月创作热力图' ), lingora()->db->hash( '人工保留条目' ) ), 'zh-tw' );
+lingora_api_check( $cleaned >= 3 && null === $after_clean[ lingora()->db->hash( '二、套餐与价格' ) ]['translated'] && null === $after_clean[ lingora()->db->hash( '当前套餐价格与订阅说明' ) ]['translated'] && null === $after_clean[ lingora()->db->hash( '本月创作热力图' ) ]['translated'] && '1. 人工保留條目' === $after_clean[ lingora()->db->hash( '人工保留条目' ) ]['translated'], 'cleanup removes corrupted auto rows without touching human translations' );
 lingora_fixture_push( lingora_fixture_json( array( 'error' => array( 'message' => 'key test-secret-123456 ' . str_repeat( 'a', 1000 ) ) ), 401 ) );
 $message = '';
 try { lingora()->ai->translate_text( 'Hello', 'de' ); } catch ( RuntimeException $e ) { $message = $e->getMessage(); }

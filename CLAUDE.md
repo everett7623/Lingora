@@ -19,7 +19,7 @@ Production has no asset build and no runtime dependency manager. PHP, CSS, and J
 - `src/Frontend/class-page-cache.php` owns the translated page cache and its global version token.
 - `src/Translation/class-scanner.php` owns the resumable public-post scanner.
 - `src/Routing/class-rewrite.php` owns language detection and URL conversion.
-- `src/Admin/class-admin.php` and `templates/admin/` contain the five-page admin shell; `assets/` contains the admin, editor, and switcher scripts, the frontend styles (`assets/css/frontend-<version>.css`), and the bundled `assets/vendor/flag-icons/` SVGs.
+- `src/Admin/class-admin.php` and `templates/admin/` contain the five-page admin shell; `assets/` contains the versioned admin script/styles (`assets/js/admin-<version>.js`, `assets/css/admin-<version>.css`), editor and switcher scripts, the versioned frontend styles (`assets/css/frontend-<version>.css`), and the bundled `assets/vendor/flag-icons/` SVGs.
 
 The plugin does not duplicate posts. `{prefix}lingora_strings` stores original text keyed by `hash + context`; `{prefix}lingora_translations` stores per-language `auto` or `human` rows; `{prefix}lingora_queue` stores token-claimed background work; `{prefix}lingora_pages` stores compressed finished HTML of target-language pages, one row per URL, language and device. Do not change the hash algorithm without a migration.
 
@@ -48,7 +48,7 @@ Native checks:
 
 ```sh
 php -l src/Module/class-xxx.php
-node --check assets/js/admin.js
+node --check assets/js/admin-0.0.17.js
 node --check assets/js/editor.js
 node --check assets/js/switcher.js
 python tools/release.py --check
@@ -60,7 +60,7 @@ Isolated runtime checks use official `@wp-playground/cli` 3.1.55 in OS temp stor
 npm run sandbox:setup
 node tools/playground.mjs --wp=6.4 --php=8.1 --php-file=tests/frontend-regression.php --php-file=tests/url-regression.php --php-file=tests/api-regression.php --php-file=tests/queue-regression.php --php-file=tests/cache-regression.php
 node tools/playground.mjs --wp=6.4 --php=8.1 --plugin-check
-python tools/release.py --output dist/lingora-0.0.11.zip
+python tools/release.py --output dist/lingora-0.0.17.zip
 ```
 
 The runner has no host filesystem mount, no real API keys, and no real AI calls. Plugin Check runs in the sandbox and produces a report; its static findings still require maintainer review and do not guarantee WordPress.org approval. See `docs/development.md`, `docs/release-checklist.md`, and `docs/external-services.md`.

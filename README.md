@@ -29,13 +29,14 @@ AI requests are disabled until an administrator explicitly checks the consent bo
 
 The plugin stores source strings, translations, queue state, and provider settings in the WordPress database. API keys are stored in options and masked in REST responses. The optional `lingora_lang` cookie stores a language code for 30 days. Uninstalling removes Lingora tables, options, and scheduled jobs; deactivation keeps them.
 
-Built-in provider legal links are shown when verified. Dots AI, Sub2API, and custom gateways are site-admin-selected services; verify their current terms and privacy policy before use.
+Built-in provider legal links are shown when verified. Qwen (DashScope), SiliconFlow, Dots AI, Sub2API, and custom gateways are site-admin-selected services; verify their current terms and privacy policy before use.
 
-- [OpenAI Terms](https://openai.com/policies/terms-of-use/) · [Privacy](https://openai.com/policies/privacy-policy/)
+- [OpenAI Terms](https://openai.com/policies/business-terms/) · [Privacy](https://openai.com/policies/privacy-policy/)
 - [Anthropic Commercial Terms](https://www.anthropic.com/legal/commercial-terms) · [Privacy](https://www.anthropic.com/legal/privacy)
 - [DeepSeek Terms](https://cdn.deepseek.com/policies/zh-CN/deepseek-terms-of-use.html) · [Privacy](https://cdn.deepseek.com/policies/zh-CN/deepseek-privacy-policy.html)
 - [Google Gemini API Terms](https://ai.google.dev/gemini-api/terms) · [Privacy](https://policies.google.com/privacy)
 - [xAI Terms](https://x.ai/legal/terms-of-service-enterprise) · [Privacy](https://x.ai/legal/privacy-policy)
+- [OpenRouter Terms](https://openrouter.ai/terms) · [Privacy](https://openrouter.ai/privacy)
 
 ## Development and release checks
 

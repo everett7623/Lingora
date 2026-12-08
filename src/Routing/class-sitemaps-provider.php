@@ -37,9 +37,9 @@ class Lingora_Sitemaps_Provider extends WP_Sitemaps_Provider {
 			return array();
 		}
 
-		$post_types = array( 'post', 'page' );
-		if ( post_type_exists( 'product' ) ) {
-			$post_types[] = 'product';
+		$post_types = $this->public_post_types();
+		if ( ! $post_types ) {
+			return array();
 		}
 
 		$posts = get_posts(
@@ -122,12 +122,22 @@ class Lingora_Sitemaps_Provider extends WP_Sitemaps_Provider {
 	}
 
 	private function published_post_count(): int {
-		$count = (int) wp_count_posts( 'post' )->publish + (int) wp_count_posts( 'page' )->publish;
-		if ( post_type_exists( 'product' ) ) {
-			$counts = wp_count_posts( 'product' );
+		$count = 0;
+		foreach ( $this->public_post_types() as $type ) {
+			$counts = wp_count_posts( $type );
 			$count += (int) ( $counts->publish ?? 0 );
 		}
 		return $count;
+	}
+
+	/**
+	 * Cover all public post types (excluding attachments), matching Lingora_Slugs and Lingora_Scanner.
+	 *
+	 * @return list<string>
+	 */
+	private function public_post_types(): array {
+		$types = get_post_types( array( 'public' => true ) );
+		return array_values( array_diff( $types, array( 'attachment' ) ) );
 	}
 
 	/**

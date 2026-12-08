@@ -134,5 +134,12 @@ $posts = $query->query( array( 's' => 'Suchtreffer', 'post_type' => 'post', 'pos
 $ids = wp_list_pluck( $posts, 'ID' );
 lingora_url_check( in_array( $public, $ids, true ), 'translated search includes public matches', $ids );
 lingora_url_check( ! in_array( $protected, $ids, true ) && ! in_array( $private, $ids, true ), 'translated search excludes protected and private matches', $ids );
+register_post_type( 'lingora_guide', array( 'public' => true, 'label' => 'Guides' ) );
+$guide_id = wp_insert_post( array( 'post_type' => 'lingora_guide', 'post_title' => 'Guide Entry', 'post_status' => 'publish', 'post_name' => 'guide-entry' ) );
+require_once LINGORA_PATH . 'src/Routing/class-sitemaps-provider.php';
+$sitemap_provider = new Lingora_Sitemaps_Provider( lingora()->languages, lingora()->rewrite );
+$sitemap_locs = array_column( $sitemap_provider->get_url_list( 1 ), 'loc' );
+lingora_url_check( (bool) array_filter( $sitemap_locs, static fn( string $loc ) => str_contains( $loc, '/de/' ) && str_contains( $loc, 'guide-entry' ) ), 'multilingual sitemap includes public custom post types', $sitemap_locs );
+wp_delete_post( $guide_id, true );
 echo json_encode( array( 'suite' => 'url', 'checks' => $checks ), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE );
 exit( in_array( false, array_column( $checks, 'pass' ), true ) ? 1 : 0 );
